@@ -326,7 +326,8 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
   // ---------- avalanche alerts (Skiing) ----------
   // tf:avyAlert on: the Avalanche Canada forecast areas over the picked regions, when their highest rating for today or
   // tomorrow goes up to Considerable or more, and the ski tours watched with 🔔 Watch this tour (tf:skiWatch, winter.js),
-  // when their trip planner light (ski-terrain.js) goes to Extra caution or Not recommended. Each alerts once each
+  // when their trip planner light (ski-terrain.js) goes to Extra caution or Not recommended (in Japan, when the Japan
+  // Avalanche Network's own rating on the tour's bands goes to Considerable or more: watchLevel there). Each alerts once each
   // time it goes up; again after it comes back down. From the live forecast Skiing reads (winter.js tfSki.avyAreas), or
   // data/avalanche.json; scripts/push-loam.mjs sends the same to phones (with a fresh read of the forecasts first). tf:avyAlerts = { key: { lv: level when last checked, r: read } }, device only.
   const TT = window.tfTerrain;
@@ -377,20 +378,21 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         now.push({ key, name: f.title || a.name, lv: best.r, color: DANGER_C[best.r], label: `${DANGER[best.r]} ${dayWord(best.x, f)}`, why: where ? `${where[0].toUpperCase()}${where.slice(1)}, in your regions` : "In your regions", c: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] });
       }
       for (const t of skiWatch()) {
-        const a = t.c && TT.areaAt(d.areas, t.c[0], t.c[1]), f = a && a.forecast, key = "t:" + t.k;
+        const a = t.c && TT.areaAt(d.areas, t.c[0], t.c[1]), f = a && a.forecast, key = TT.watchKey ? TT.watchKey(t) : "t:" + t.k;
         if (!live(f)) { if (avyState[key] && a && waiting(a)) seen.add(key); continue; }
         let best = null;
         // A band of the tour with no rating that day (Early season, No rating) can't lower its light, so the rated bands'
         // light still rings (alex 2026-11-27). The tour's card shows no light then: the alert shows the rating instead,
         // and names the band with none.
-        for (const x of soon(f)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), dg = TT.chartDanger ? TT.chartDanger(dg0, t.cls) : dg0, l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg, dg0 }; }
+        for (const x of soon(f)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), { l, dg, own } = TT.watchLevel ? TT.watchLevel(f, dg0, t.cls) : { l: -1, dg: dg0 }; if (l >= 0 && (!best || l > best.l)) best = { l, x, dg, dg0, own }; }
         if (!best || best.l < 1) { if (avyState[key]) { avyState[key] = { lv: best ? best.l : 0, r: 1 }; seen.add(key); } continue; }
         mark(key, best.l);
         const L = TT.LIGHTS[best.l], dg = best.dg, gaps = dg.gaps || [];
         const none = gaps.map((b) => `${bandN(b)}: ${TT.noWord ? TT.noWord(best.x, b) : "No rating"}`).join(", ").replace(/^./, (c) => c.toUpperCase());
         // With a band unrated, the tour's own rating (dg0), never another band's.
         const own = best.dg0 || dg;
-        now.push(gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[own.r], label: `${DANGER[own.r]} ${inBand(own.band)} ${dayWord(best.x, f)}`, why: `Tour you watch · ${none}${dg.lifted ? ` · Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)}` : ""}`, c: t.c }
+        now.push(best.own ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[dg.r], label: `${DANGER[dg.r]} ${inBand(dg.band)} ${dayWord(best.x, f)}`, why: `Tour you watch · the Japan Avalanche Network's rating${none ? ` · ${none}` : ""}`, c: t.c }
+          : gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[own.r], label: `${DANGER[own.r]} ${inBand(own.band)} ${dayWord(best.x, f)}`, why: `Tour you watch · ${none}${dg.lifted ? ` · Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)}` : ""}`, c: t.c }
           : { key, name: t.n, k: t.k, lv: best.l, color: L.color, label: `${L.label} ${dayWord(best.x, f)}`, why: `Tour you watch · ${dg.lifted ? `Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)} (this tour: ${DANGER[best.dg0.r]} ${inBand(best.dg0.band)})` : `${DANGER[dg.r]} ${inBand(dg.band)}`}`, c: t.c });
       }
       Object.keys(avyState).forEach((k) => { if (!seen.has(k)) delete avyState[k]; });
@@ -405,8 +407,8 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
   function paintAvy() {
     q("ntAvy").hidden = !avyOn();
     if (!avyOn()) return;
-    const fresh = new Set(avyUnread().map((t) => t.key)), n = skiWatch().length;
-    q("ntAvyWhere").textContent = `The official avalanche forecast, today and tomorrow: Considerable or more ${prefs() ? "in your regions" : "(pick regions to watch them)"}${n ? `, and Extra caution or Not recommended on the ${n} tour${n > 1 ? "s" : ""} you watch` : ". Watch a tour with the bell in its details in Skiing"}.`;
+    const fresh = new Set(avyUnread().map((t) => t.key)), n = skiWatch().length, jpTours = TT && TT.watchKey ? skiWatch().filter((t) => /^t:jp:/.test(TT.watchKey(t))).length : 0;
+    q("ntAvyWhere").textContent = `The official avalanche forecast, today and tomorrow: Considerable or more ${prefs() ? "in your regions" : "(pick regions to watch them)"}${n ? `, and ${jpTours === n ? "Considerable or more" : "Extra caution or Not recommended"} on the ${n} tour${n > 1 ? "s" : ""} you watch${jpTours && jpTours < n ? " (in Japan, Considerable or more)" : ""}` : ". Watch a tour with the bell in its details in Skiing"}.`;
     q("ntAvyItems").innerHTML = avyList.length ? avyList.map((t, i) => `<li class="${fresh.has(t.key) ? "unread" : ""}"><button type="button" data-v="${i}"><strong>${esc(t.name)}</strong>
       <small><span class="lv" style="--c:${t.color}"><i></i>${esc(t.label)}</span> · ${esc(t.why)}</small></button></li>`).join("")
       : `<li><p>${avyAt ? "No alert right now. Always read the full forecast before you go." : "Checking the avalanche forecast…"}</p></li>`;

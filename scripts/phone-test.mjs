@@ -10005,15 +10005,36 @@ async function japanLookCheck() {
       const a = d.areas.find((x) => /^SW Hokkaido/.test(x.name));
       // (9 a.m. yesterday in Japan: at most 39 h old, and never today's)
       const y = Math.floor((Date.now() + 9 * 3600e3) / DAY) * DAY - DAY;
-      a.forecast = null;
-      a.local = { owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no: "21", issued: new Date(y).toISOString(), url: "https://niseko.nadare.info/", text: "Gates may open this morning.", ring: [42.7, 140.5, 42.7, 140.9, 43, 140.9, 43, 140.5] };
+      // (the network's ratings today: a light made from them would say "Not recommended" on complex terrain)
+      // (the network's day ends at 10 p.m. in Japan: after that, tomorrow's)
+      const jd = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10);
+      a.forecast = { id: "jan-9999", title: "SW Hokkaido (Japan)", owner: "Japan Avalanche Network", tz: "Asia/Tokyo", url: "https://nadare.jp/", issued: new Date(Date.now() - 3600e3).toISOString(), validUntil: new Date(Date.parse(jd + "T22:00:00+09:00")).toISOString(), days: [{ date: jd, label: "", alp: 4, tln: 3, btl: 2 }], problems: [] };
+      a.local = { owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no: "21", issued: new Date(y).toISOString(), url: "https://niseko.nadare.info/", text: "Gates may open this morning. 60cm new snow in last 24hrs.", ring: [42.7, 140.5, 42.7, 140.9, 43, 140.9, 43, 140.5] };
       return json(r, { ...d, builtAt });
     });
+    // (two tours with a class: one Simple, one Complex; the others have none)
+    const T0 = (c) => ({ c, lo: 300, hi: 900, top: [42.85, 140.6], k30: 0, k35: 0, ab: 0, tr: 0 });
+    await p.ctx.route(/\/data\/ski-terrain\.json/, (r) => json(r, { v: 1, routes: { "hw-nishikonbu-dake": T0(1), "hw-yotei-zan-hirafu-route-ski-touring": T0(3) } }));
     await p.ctx.route(/jma\.go\.jp|open-meteo/, (r) => r.abort());
+    // (weather: 0.5 cm of snow an hour, so 12 cm in the last 24 h from the model)
+    await p.ctx.route(/api\.open-meteo\.com\/v1\/forecast/, (r) => {
+      const d0 = Math.floor((Date.now() + 9 * 3600e3) / DAY) * DAY, iso = (x, n) => new Date(x).toISOString().slice(0, n), n = (k, v) => Array(k).fill(v), H = 24 * 11;
+      const time = Array.from({ length: H }, (_, k) => iso(d0 - 4 * DAY + k * 3600e3, 16)), days = Array.from({ length: 11 }, (_, k) => iso(d0 + (k - 4) * DAY, 10));
+      const one = { elevation: 1182, utc_offset_seconds: 32400, timezone: "Asia/Tokyo", current: { time: iso(Date.now() + 9 * 3600e3, 16), temperature_2m: -8, weather_code: 3, wind_speed_10m: 5, wind_direction_10m: 300, snow_depth: 1 },
+        daily: { time: days, weather_code: n(11, 73), temperature_2m_max: n(11, -6), temperature_2m_min: n(11, -10), snowfall_sum: n(11, 12), precipitation_sum: n(11, 17), wind_speed_10m_max: n(11, 5), wind_gusts_10m_max: n(11, 10), wind_direction_10m_dominant: n(11, 300) },
+        hourly: { time, freezing_level_height: n(H, 0), temperature_2m: n(H, -8), precipitation: n(H, 0.7), snowfall: n(H, 0.5), wind_speed_10m: n(H, 5), wind_direction_10m: n(H, 300), snow_depth: n(H, 1), cloud_cover: n(H, 90) } };
+      const many = (new URL(r.request().url()).searchParams.get("latitude") || "").split(",").length;
+      return json(r, many > 1 ? n(many, one) : one);
+    });
+    // (a flat stand-in for the heights, 1,182 m: a tour's rating needs them)
+    const flat = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d"); x.fillStyle = "rgb(132,158,0)"; x.fillRect(0, 0, 1, 1); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+    await p.ctx.route(/elevation-tiles-prod\/terrarium|tiles\.mapterhorn\.com/, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }));
     await p.ctx.route(/nominatim|photon/, (r) => json(r, /photon/.test(r.request().url())
       ? { features: [{ properties: { name: "New Chitose Airport", osm_key: "aeroway", osm_value: "aerodrome", state: "Hokkaido", country: "Japan", countrycode: "JP" }, geometry: { coordinates: [141.69, 42.78] } }, { properties: { name: "Runway 1", osm_key: "aeroway", osm_value: "runway", countrycode: "JP" }, geometry: { coordinates: [141.69, 42.78] } }] }
       : [{ name: "New Chitose Airport", category: "aeroway", type: "aerodrome", lat: "42.78", lon: "141.69", display_name: "New Chitose Airport, Chitose, Hokkaido, Japan", address: { state: "Hokkaido", country: "Japan", country_code: "jp" }, importance: 0.5 }]));
-    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski"));
+      const w = (k, n, lo, hi) => ({ k, at: 1, n, c: [42.876, 140.66], lo, hi, cls: 3 });
+      localStorage.setItem("tf:avyAlert", "true"); localStorage.setItem("tf:skiWatch", JSON.stringify([w("t1", "High tour", 500, 1290), w("t2", "Low tour", 200, 400)])); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForFunction(() => window.tfSki && window.tfSkiAreas && window.tfSkiAreas.gateOf && window.tfJpAlerts && window.tfPlaceSearch && window.tfLeaflet, null, { timeout: 30_000 });
     await page.keyboard.press("Escape").catch(() => {});
@@ -10031,6 +10052,53 @@ async function japanLookCheck() {
     }
     await page.evaluate(() => { const g = document.querySelector("#skGate button"); if (g) g.click(); });
     await page.waitForFunction(() => /Kiroro/.test((document.querySelector("dialog.sa-dlg[open]") || {}).innerText || ""), null, { timeout: 5000 }).catch(() => bad.push("the button under the gate rule doesn't open the area's card"));
+    // Japan shows the network's own rating and its link, never our light made from it (alex 2027-01-02, "Yes, rating and link
+    // only"): on a tour's card, a spot and a watched tour's alert.
+    const LIGHT = "Normal caution|Extra caution|Not recommended|trip planner|Avaluator";
+    const tour = "hw-niseko-annupuri-kita-shamen-to-goshiki-onsen-loop";
+    await page.evaluate((i) => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); window.tfSki.open(window.tfSki.routes().find((x) => x.id === i)); }, tour);
+    await page.waitForFunction(() => !/Working out/.test((document.getElementById("skCheck") || {}).textContent || "Working out") && document.querySelector("#skAvy .sk-avt"), null, { timeout: 20_000 }).catch(() => {});
+    const card = await page.evaluate((L) => { const e = document.getElementById("skDetail"), t = e.textContent; return { light: (new RegExp(L).exec(t) || [""])[0], title: [...e.querySelectorAll("[title]")].map((x) => x.title).filter((x) => new RegExp(L).test(x)).join(), avy: (document.getElementById("skAvy") || {}).textContent, link: !!document.querySelector("#skAvy a[href*='nadare.jp']") }; }, LIGHT);
+    if (card.light || card.title) bad.push(`a tour's card in Japan still has our light: "${card.light || card.title}"`);
+    if (!/High/.test(card.avy || "") || !/Considerable/.test(card.avy || "") || !card.link) bad.push("a tour's card in Japan has no network rating and link: " + String(card.avy).slice(0, 160));
+    await page.evaluate(() => window.tfSkiSpot(42.8759, 140.6596)).catch(() => {});
+    await page.waitForFunction(() => /Alpine here|Treeline here|Below treeline here/.test((document.getElementById("skSpot") || {}).textContent || ""), null, { timeout: 20_000 }).catch(() => bad.push("This spot in Japan never showed its rating"));
+    const spot = await page.evaluate((L) => (new RegExp(L).exec((document.getElementById("skSpot") || {}).textContent || "") || [""])[0], LIGHT);
+    if (spot) bad.push(`This spot in Japan still has our light: "${spot}"`);
+    // (the low tour's own band is Moderate: no alert, whatever its terrain or the alpine's rating)
+    await page.evaluate(() => { const b = document.querySelector(".notify-btn"); if (b) b.click(); });
+    await page.waitForFunction(() => /High tour/.test((document.getElementById("ntAvyItems") || {}).textContent || ""), null, { timeout: 15_000 }).catch(() => {});
+    const bell = await page.evaluate(() => [(document.getElementById("ntAvyItems") || {}).textContent || "", (document.getElementById("ntAvyWhere") || {}).textContent || ""]);
+    if (!/High tour\s*High in the alpine/.test(bell[0]) || /Low tour/.test(bell[0]) || new RegExp(LIGHT).test(bell.join())) bad.push("a tour watched in Japan doesn't ring from the network's own rating: " + bell.join(" | ").slice(0, 300));
+    // The Snow tile: the model said 14 cm where Niseko's report of the same morning measured 60 and 120 (2027-01-02). With a
+    // report of today its number is named as a model's, with where the measured one is; yesterday's report changes nothing.
+    const snowTile = async () => {
+      await page.evaluate((i) => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); window.tfSki.open(window.tfSki.routes().find((x) => x.id === i)); }, tour);
+      await page.waitForFunction(() => /\d cm new/.test((document.getElementById("skCond") || {}).textContent || ""), null, { timeout: 15_000 }).catch(() => {});
+      return page.evaluate(() => (document.getElementById("skCond") || {}).textContent || "");
+    };
+    const jDate = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), old = await snowTile();
+    await page.evaluate((d) => { const a = window.tfSki.trip.dangerOn(42.874, 140.659, 900, 1200, d).area; window.__l = { ...a.local }; a.local.issued = new Date(Date.now() - 1000).toISOString(); a.local.text = "Wind slab 30cm deep. Moiwa base 6am: 60cm new snow in last 24hrs."; }, jDate);
+    const now = await snowTile();
+    await page.evaluate((d) => { const a = window.tfSki.trip.dangerOn(42.874, 140.659, 900, 1200, d).area; Object.assign(a.local, window.__l); }, jDate);
+    if (!/\d cm new/.test(now) || !/weather model's estimate\..*Snow measured today:.*Niseko Avalanche Info/.test(now)) bad.push("the Snow tile at Niseko doesn't name the measured snow of today's report: " + now.slice(0, 300));
+    if (/Snow measured today/.test(old)) bad.push("the Snow tile calls yesterday's report today's");
+    // Ask in Japan (339 real questions, 2027-01-02): "simple ski tour near Niseko" led with Mount Yotei, Complex on its own card
+    // (no tour in Japan had a class in the list, and one without is no longer offered as Simple); "backcountry gates" gave all
+    // 43 tours; the avalanche answer spoke of the next days, and Japan's network rates one day.
+    const askIt = async (q, re) => {
+      await page.evaluate((x) => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); window.tfAsk.open(x); }, q);
+      await page.evaluate(async () => { for (let i = 0; i < 20; i++) { const b = [...document.querySelectorAll("dialog[open] button")].find((x) => x.textContent.trim() === "No thanks"); if (b) { b.click(); return; } if (/\bnear\b/i.test((document.querySelector("dialog[open] .ask-list") || {}).innerText || "")) return; await new Promise((ok) => setTimeout(ok, 100)); } });
+      await page.waitForFunction((r) => [...document.querySelectorAll("dialog[open]")].some((d) => new RegExp(r).test(d.innerText)), re, { timeout: 15_000 }).catch(() => {});
+      return page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map((d) => d.innerText).join("\n"));
+    };
+    const simple = await askIt("simple ski tour near Niseko tomorrow", "No terrain estimate");
+    if (!/Nishikonbu/i.test(simple) || /Hirafu Route|Annupuri Kita/i.test(simple) || !/No terrain estimate for \d+ of the \d+ ski tours here/.test(simple)) bad.push("Ask offers a tour in Japan as Simple that isn't estimated so: " + simple.slice(0, 400).replace(/\n/g, " | "));
+    const gates = await askIt("backcountry gates at Niseko today", "only through the gates");
+    if (!/only through the gates/.test(gates) || !/Access rules and sources/.test(gates) || /West Face Laps/i.test(gates) || !/\b2 ski tours\b/i.test(gates)) bad.push("Ask's answer on Niseko's gates has no rule or lists other tours: " + gates.slice(0, 400).replace(/\n/g, " | "));
+    const danger = await askIt("avalanche danger near Niseko tomorrow", "one day at a time");
+    if (!/one day at a time/.test(danger) || /next days too/.test(danger)) bad.push("Ask speaks of more forecast days than Japan has: " + danger.slice(0, 300).replace(/\n/g, " | "));
+    await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
     // The volcano's level leads the area's card, as it does on the tours there.
     const area = await page.evaluate(async () => {
       document.querySelectorAll("dialog[open]").forEach((d) => d.close());
