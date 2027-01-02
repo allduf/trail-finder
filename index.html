@@ -4361,7 +4361,7 @@ out body;`;
         if (e.edge) e.edge.setStyle(edgeStyle(sel));
         e.line.setStyle(lineStyle(lk, sel));
         const { color: _c, ...rest } = lineStyle({ ...lk, color: "" }, sel);
-        if (e.snow) e.snow.setStyle({ weight: rest.weight + 3, opacity: edgeOpacity(rest.opacity) });
+        if (e.snow) { e.snow.setStyle({ weight: rest.weight + 3, opacity: edgeOpacity(rest.opacity) }); if (!sel) e.snow.bringToBack(); }   // closed again: back under the trails it meets
         (e.runs || []).forEach((r) => r.setStyle(snowLook(r.options.color, rest)));
         Object.assign(t, { _glow: e.glow, _edge: e.edge, _snow: e.snow, _line: e.line, _runs: e.runs });
       });
@@ -4369,13 +4369,13 @@ out body;`;
       trailLayer.clearLayers();
       drawn = { key, lines: new Map() };
       look.slice().reverse().forEach((lk) => {
-        const { color: _c, ...rest } = lineStyle({ ...lk, color: "" }, state.selected === lk.t.id);
+        const sel = state.selected === lk.t.id, { color: _c, ...rest } = lineStyle({ ...lk, color: "" }, sel);
+        lk.t._glow = sel ? glowOf(lk.t) : null;   // under its trail's dark edge, in the 3D maps too
+        if (lk.t._glow) trailLayer.addLayer(lk.t._glow);
         lk.t._snow = byLoam && lk.t.cat !== "ghost" ? addSnowEdge(trailLayer, snowPts(lk.sp, lk.color, lk.t.segments || lk.t.geom), { renderer: newRenderer, lineCap: "round", ...rest }) : null;
       });
       look.slice().reverse().forEach((lk) => {
         const t = lk.t, sel = state.selected === t.id, shape = t.segments || t.geom;
-        t._glow = sel ? glowOf(t) : null;
-        if (t._glow) trailLayer.addLayer(t._glow);
         t._edge = edged(t) ? L.polyline(shape, { renderer: newRenderer, color: "#fff", lineCap: "round", interactive: false, ...edgeStyle(sel) }) : null;
         if (t._edge) trailLayer.addLayer(t._edge);
         const { color: _c, ...rest } = lineStyle({ ...lk, color: "" }, sel);
