@@ -74,8 +74,12 @@ export async function wxClockCheck(h) {
         await page.evaluate((b) => document.getElementById(b).click(), btn);
         const el = await page.waitForFunction(([b, w]) => { const e = document.getElementById(w), s = e && e.closest("div").querySelector("input[type=range]"); return s && +s.max > 5 ? true : null; }, [btn, when], { timeout: 10_000 }).catch(() => null);
         if (!el) { bad.push(`${btn}: its slider never came`); continue; }
-        await page.evaluate(([w, h]) => { const s = document.getElementById(w).closest("div").querySelector("input[type=range]"); s.value = h; s.dispatchEvent(new Event("input")); }, [when, hour]);
-        const t = await page.waitForFunction((w) => { const x = document.getElementById(w).textContent.trim(); return /\d/.test(x) ? x : null; }, when, { timeout: 5000 }).then((x) => x.jsonValue(), () => "");
+        // Moved again until a clock shows: the slider is there before its times are, and goes to the newest when they come.
+        const t = await page.waitForFunction(([w, h]) => {
+          const e = document.getElementById(w), s = e.closest("div").querySelector("input[type=range]"), x = e.textContent.trim();
+          if (/\d/.test(x) && +s.value === h) return x;
+          s.value = h; s.dispatchEvent(new Event("input")); return null;
+        }, [when, hour], { timeout: 10_000, polling: 200 }).then((x) => x.jsonValue(), () => page.evaluate((w) => document.getElementById(w).textContent.trim(), when));
         if (!ok.test(t)) bad.push(`${btn} reads "${t}"`);
         const cut = await page.evaluate((w) => { const e = document.getElementById(w), a = e.getBoundingClientRect(), b = e.parentElement.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || a.right > b.right + 1; }, when);
         if (cut) bad.push(`${btn}: "${t}" is cut off`);
