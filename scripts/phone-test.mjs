@@ -249,7 +249,7 @@ async function sportRun(sport, dev) {
   if (sport === "mtb") {
     const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), cells = {};
     for (let la = 50.6; la <= 50.8; la += 0.02) for (let lo = -120.5; lo <= -120.2; lo += 0.02)
-      cells[`${(Math.round(la * 50) / 50).toFixed(2)},${(Math.round(lo * 50) / 50).toFixed(2)}`] = [day(0), `${day(0)}T08:00`, [0.26, 0, 6.5, 2.1], [[day(1), 0.27, 0, 7]]];
+      cells[`${(Math.round(la * 50) / 50).toFixed(2)},${(Math.round(lo * 50) / 50).toFixed(2)}`] = [day(0), `${day(0)}T08:00`, [0.26, la >= 50.73 ? 20 : 0, 6.5, 2.1], [[day(1), 0.27, 0, 7]]];   // snow in the north: "a snowy trail has a dark edge" below
     await page.route("**/data/loam-now.json", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, at: new Date().toISOString(), cells }) }));
   }
   await step(p, sport, "Open the app", async () => {
@@ -1394,6 +1394,31 @@ async function sportRun(sport, dev) {
         return keyOn === "true" && on === "true" && d.getAttribute("aria-pressed") === "true" ? "" : `Loam in Layers left the Key at ${keyOn}, Layers at ${on}`;
       });
       if (r) throw new Error(r);
+    }, 300);
+  }
+
+  // alex 2027-01-01 (recording of the day): in Loam colours, trails under snow are light blue and read as rivers. alex
+  // picked a dark edge around them. Fails without it (no dark line under the light blue ones).
+  if (sport === "mtb") {
+    await step(p, sport, "Loam colours: a snowy trail has a dark edge", async () => {
+      const was = await page.evaluate(() => { const m = window.tfLeaflet, c = m.getCenter(), z = m.getZoom(); m.setView([50.755, -120.36], 13, { animate: false }); document.querySelector('#lmColours [data-c="loam"]').click(); return [c.lat, c.lng, z]; });
+      const read = () => page.evaluate(() => {
+        const snow = [], edge = new Map(), see = window.tfLeaflet.getBounds();
+        window.tfLeaflet.eachLayer((l) => {
+          if (!(l instanceof window.L.Polyline) || l instanceof window.L.Polygon) return;
+          const c = l.options.color, k = JSON.stringify(l.getLatLngs());
+          if (c === "#a9c4e6" && see.intersects(l.getBounds())) snow.push([k, l.options.weight, l.options.opacity]); else if (c === "#1f3a5f") edge.set(k, l.options.weight);
+        });
+        const li = [...document.querySelectorAll("#keyList li")].find((x) => /\d cm/.test(x.textContent));
+        return { snow: snow.length, bare: snow.filter(([k, w]) => !(edge.get(k) > w)).length, faint: snow.filter(([, , o]) => o < 1).length, key: li ? getComputedStyle(li.querySelector("i")).boxShadow : "none" };
+      });
+      try {
+        let r = await read();
+        for (let i = 0; i < 40 && !r.snow; i++) { await wait(250); r = await read(); }
+        if (!r.snow) throw new Error("no trail under snow came up in Loam colours around Kamloops");
+        if (r.bare || r.faint) throw new Error(`${r.bare} of ${r.snow} snowy trails have no dark edge, ${r.faint} let it show through`);
+        if (r.key === "none") throw new Error("the Key's snow line has no dark edge");
+      } finally { await page.evaluate(([a, o, z]) => { document.querySelector('#lmColours [data-c="diff"]').click(); window.tfLeaflet.setView([a, o], z, { animate: false }); }, was); }
     }, 300);
   }
 
@@ -5523,8 +5548,16 @@ async function sportRun(sport, dev) {
   }
   if (await visible(page, "#btn3d")) {
     const on = await page.locator("#btn3d").first().getAttribute("aria-pressed") === "true";
+    // The 2D map button's icon is the flat map with a trail, never the empty rectangle (alex 2027-01-01: "every sport",
+    // and the computer's button too). Looked at while 3D is on.
+    const flatIcon = () => step(p, sport, "2D map button: the flat map icon", async () => {
+      const r = await page.evaluate(() => { const b = document.getElementById("btn3d"), c = getComputedStyle(b, "::before"); return { on: b.getAttribute("aria-pressed"), mask: c.maskImage || c.webkitMaskImage || "", old: /\u25ad/.test(b.textContent + c.content) }; });
+      if (r.on !== "true" || r.old || !/rect x='3' y='3'/.test(r.mask)) throw new Error(`not the flat map icon: ${JSON.stringify(r).slice(0, 160)}`);
+    }, 0);
     await step(p, sport, on ? "3D map off" : "3D map", () => tap(page, "#btn3d"), on ? 3000 : 8000);
+    if (!on) await flatIcon();
     await step(p, sport, on ? "3D map back on" : "3D map off", () => tap(page, "#btn3d"), on ? 8000 : 3000);
+    if (on) await flatIcon();
   } else note(p, sport, "3D button", false, "the 3D button isn't showing");
   if (sport === "ski") await groundWhole(p);
 

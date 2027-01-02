@@ -5485,7 +5485,7 @@
     syncBtn();
   }
   function syncBtn() {
-    btn.textContent = on ? "▭ 2D map" : "⛰ 3D";
+    btn.textContent = on ? "2D map" : "⛰ 3D";   // (its icon: index.html, --flat-map-ic)
     btn.classList.toggle("on", on);
     btn.setAttribute("aria-pressed", String(on));
     btn.title = on ? "Back to the flat map" : "Satellite photos over the real mountains, with the same trails";

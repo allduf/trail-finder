@@ -1337,6 +1337,10 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
 }
 #map { position: absolute; inset: 0; background: var(--map-ground); background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 48px 48px; }
 .map-actions { position: absolute; z-index: 500; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+/* The 2D map button's icon, a flat map with a trail (alex picked it 2027-01-01: the empty rectangle was hard to see), at
+   every size and in every sport. A mask, so it takes the text colour. */
+#btn3d { --flat-map-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='3'/%3E%3Cpath d='M7.5 16.5c0-5 9-4 9-9'/%3E%3Ccircle cx='7.5' cy='16.5' r='.6'/%3E%3Ccircle cx='16.5' cy='7.5' r='.6'/%3E%3C/svg%3E") center / contain no-repeat; }
+#btn3d[aria-pressed="true"]::before { content: ""; display: inline-block; width: 1.1em; height: 1.1em; margin-right: 6px; vertical-align: -.2em; background: currentColor; -webkit-mask: var(--flat-map-ic); mask: var(--flat-map-ic); }
 .map-tools { position: absolute; z-index: 500; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
 .map-tools #satBtn.on { background: var(--fg); border-color: var(--fg); color: var(--panel); }
 .mapwrap.is3d #satBtn { display: none; }
@@ -1504,7 +1508,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 20 9 7.5l4 6.5 3-4.5 6 10.5z'/%3E%3Cpath d='m7 11 2 1.5 2-1.5'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 20 9 7.5l4 6.5 3-4.5 6 10.5z'/%3E%3Cpath d='m7 11 2 1.5 2-1.5'/%3E%3C/svg%3E") center / contain no-repeat; }
   body .map-tools #btn3d::after { content: "3D"; }
-  body .map-tools #btn3d[aria-pressed="true"]::before { content: "▭"; width: auto; height: auto; background: none; -webkit-mask: none; mask: none; font-size: 1.25rem; line-height: 1; }
+  body .map-tools #btn3d[aria-pressed="true"]::before { margin-right: 0; -webkit-mask: var(--flat-map-ic); mask: var(--flat-map-ic); }
   body .map-tools #btn3d[aria-pressed="true"]::after { content: "2D map"; }
   /* My location, the most tapped map button (51 testers, 2026-11-29), sits on the right just above the sheet, under the
      thumb, as a round button (layout plan "Where every feature goes", alex 2026-11-29). It rides up and down with the
@@ -4342,7 +4346,7 @@ out body;`;
     // By difficulty, new trails get a white edge so they stand out from the thin "All trails" lines.
     // The picked trail gets a highlighter glow so it stands out from the faded rest.
     const edgeStyle = (sel) => ({ weight: sel ? 12 : 9, opacity: sel || !state.selected ? 0.9 : 0.4 });
-    const lineStyle = ({ t, color, dash }, sel) => ({
+    const lineStyle = ({ t, color, dash }, sel) => snowLook(byLoam ? color : "", {
       color,
       weight: edged(t) ? (sel ? 8 : 5) : sel ? 9 : t.cat === "other" ? 5 : 7,
       opacity: edged(t) ? (sel ? 1 : state.selected ? 0.35 : 0.95) : sel ? 0.8 : state.selected ? 0.3 : 0.45,
@@ -4356,9 +4360,10 @@ out body;`;
         if (sel && !e.glow) trailLayer.addLayer(e.glow = glowOf(t));
         if (e.edge) e.edge.setStyle(edgeStyle(sel));
         e.line.setStyle(lineStyle(lk, sel));
-        const { color: _c, ...rest } = lineStyle(lk, sel);
-        (e.runs || []).forEach((r) => r.setStyle(rest));
-        Object.assign(t, { _glow: e.glow, _edge: e.edge, _line: e.line, _runs: e.runs });
+        const { color: _c, ...rest } = lineStyle({ ...lk, color: "" }, sel);
+        if (e.snow) e.snow.setStyle({ weight: rest.weight + 3, opacity: snowLook(SNOW_COLOR, rest).opacity });
+        (e.runs || []).forEach((r) => r.setStyle(snowLook(r.options.color, rest)));
+        Object.assign(t, { _glow: e.glow, _edge: e.edge, _snow: e.snow, _line: e.line, _runs: e.runs });
       });
     } else {
       trailLayer.clearLayers();
@@ -4369,18 +4374,19 @@ out body;`;
         if (t._glow) trailLayer.addLayer(t._glow);
         t._edge = edged(t) ? L.polyline(shape, { renderer: newRenderer, color: "#fff", lineCap: "round", interactive: false, ...edgeStyle(sel) }) : null;
         if (t._edge) trailLayer.addLayer(t._edge);
+        const { color: _c, ...rest } = lineStyle({ ...lk, color: "" }, sel);
+        t._snow = byLoam && t.cat !== "ghost" ? addSnowEdge(trailLayer, lk.sp, lk.color, shape, { renderer: newRenderer, lineCap: "round", ...rest }) : null;
         const id = t.id;
         const tap = (l) => l.bindTooltip(esc(trailName(t)), { sticky: true, direction: "top", offset: [0, -8] }).on("click", (e) => { L.DomEvent.stopPropagation(e); select(id, false); });
         const line = tap(L.polyline(lk.sp ? lk.sp.baseLines : shape, { renderer: newRenderer, lineCap: "round", label: labelOf(t), ...lineStyle(lk, sel) }));
         t._line = line;
         trailLayer.addLayer(line);
-        const { color: _c, ...rest } = lineStyle(lk, sel);
         t._runs = addLoamRuns(trailLayer, lk.sp, { renderer: newRenderer, lineCap: "round", ...rest }, tap);
-        drawn.lines.set(id, { edge: t._edge, line, glow: t._glow, runs: t._runs });
+        drawn.lines.set(id, { edge: t._edge, snow: t._snow, line, glow: t._glow, runs: t._runs });
       });
     }
     const selT = shown.find((t) => t.id === state.selected);
-    if (selT) { if (selT._glow) selT._glow.bringToFront(); if (selT._edge) selT._edge.bringToFront(); selT._line.bringToFront(); (selT._runs || []).forEach((r) => r.bringToFront()); }
+    if (selT) { if (selT._glow) selT._glow.bringToFront(); if (selT._edge) selT._edge.bringToFront(); if (selT._snow) selT._snow.bringToFront(); selT._line.bringToFront(); (selT._runs || []).forEach((r) => r.bringToFront()); }
   }
   let trailsTimed = false;   // the first trails drawn, timed once (usage page)
   // Timed from the search that brought them, not from the app opening: on a first open the clock ran while the person
@@ -5317,8 +5323,20 @@ out body;`;
   // names where the main line has them (new trails).
   function addLoamRuns(layer, sp, opts, on) {
     const out = [];
-    if (sp) sp.runs.forEach((pts, color) => { const l = L.polyline(pts, { ...opts, color, interactive: !!on, label: undefined }); if (on) on(l); layer.addLayer(l); out.push(l); });
+    if (sp) sp.runs.forEach((pts, color) => { const l = L.polyline(pts, { ...snowLook(color, opts), color, interactive: !!on, label: undefined }); if (on) on(l); layer.addLayer(l); out.push(l); });
     return out;
+  }
+  // Snow on a trail has a dark edge (alex 2027-01-01: the light blue could not be told from rivers and lakes), under the
+  // trail's own lines, wherever Loam colours draw one. The 3D maps copy it like any other line. Solid under a dotted
+  // trail, so its dots stay readable. Snow parts are drawn solid (snowLook), or the edge would show through them.
+  const SNOW_EDGE = "#1f3a5f";
+  const snowLook = (color, opts) => (color === SNOW_COLOR && opts.opacity >= 0.45 ? { ...opts, opacity: 1 } : opts);
+  function addSnowEdge(layer, sp, color, shape, opts) {
+    const pts = sp ? (sp.base === SNOW_COLOR ? sp.baseLines : sp.runs.get(SNOW_COLOR)) : color === SNOW_COLOR ? shape : null;
+    if (!pts) return null;
+    const l = L.polyline(pts, { ...snowLook(SNOW_COLOR, opts), color: SNOW_EDGE, weight: opts.weight + 3, dashArray: null, interactive: false, label: undefined });
+    layer.addLayer(l);
+    return l;
   }
   // What a split needs for the trails in view: their height files first, then the freeze line and the snow analysis
   // squares only for the cells of trails that can split (they climb 50 m or more), at most SPLIT_FZ freeze squares a view
@@ -8239,7 +8257,8 @@ out body;`;
         const color = byDiff ? diffColor(d) : sp ? sp.base : byLoam ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
         allShown.push({ w, color });
         const opts = { renderer: allRenderer, color, weight: off ? 4.5 : unoff ? 3.5 : 2.5, opacity: off ? 1 : 0.75, dashArray: unoff ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null, lineCap: "round", interactive: false };
-        group.addLayer(L.polyline(sp ? sp.baseLines : w.geom, { ...opts, label: labelOf(w) }));
+        if (byLoam) addSnowEdge(group, sp, color, w.geom, opts);
+        group.addLayer(L.polyline(sp ? sp.baseLines : w.geom, { ...(byLoam ? snowLook(color, opts) : opts), label: labelOf(w) }));
         addLoamRuns(group, sp, opts);
       });
       if (nearView(list)) allLayer.addLayer(group);
@@ -9644,7 +9663,7 @@ out body;`;
     const dots = "background: repeating-linear-gradient(90deg, var(--fg) 0 3px, transparent 3px 7px)";
     const unoffSw = FRIEND ? sw(dots, "Unofficial") : "";   // the public map never shows unofficial trails (pubHidden)
     let html = state.colorBy === "loam"
-      ? LMI_LEVELS.map((l, k) => sw(`background: ${LMI_RIDE[k][0]}`, `${k * 20}–${Math.min(100, l[0] - 1)} ${esc(l[1])}`)).join("") + sw(`background: ${SNOW_COLOR}`, `${snowIc(13)} Snow (${SNOW_CM} cm or more, estimate)`) + sw(`background: ${FROZEN_COLOR}`, "Frozen ground (soil at or below 0°C, estimate)")
+      ? LMI_LEVELS.map((l, k) => sw(`background: ${LMI_RIDE[k][0]}`, `${k * 20}–${Math.min(100, l[0] - 1)} ${esc(l[1])}`)).join("") + sw(`background: ${SNOW_COLOR}; box-shadow: 0 0 0 1.5px ${SNOW_EDGE}`, `${snowIc(13)} Snow (${SNOW_CM} cm or more, estimate)`) + sw(`background: ${FROZEN_COLOR}`, "Frozen ground (soil at or below 0°C, estimate)")
         + sw(`background: ${THAW_COLOR}`, "Thawing or snowmelt likely (estimate)") + sw(`background: ${UNRATED}`, "Not read yet") + unoffSw
       : byDiff
       ? Object.entries(DIFF).map(([k, v]) => sw(`background: ${v.color}`, `${v.sym} ${v.label}`)).join("")
@@ -10703,6 +10722,9 @@ out tags center qt;`;
     t.segments.forEach((s) => {
       foundLayer.addLayer(L.polyline(s, { color: PICK_GLOW, weight: 24, opacity: 0.6, lineCap: "round", interactive: false }));   // highlighter so the picked trail stands out
       foundLayer.addLayer(L.polyline(s, { color: "#ffffff", weight: 12, opacity: 0.9, lineCap: "round", interactive: false }));
+    });
+    if (state.colorBy === "loam") addSnowEdge(foundLayer, sp, color, t.segments, { weight: 6, opacity: 1, lineCap: "round" });
+    t.segments.forEach((s) => {
       foundLayer.addLayer(L.polyline(s, { color, weight: 6, opacity: 1, lineCap: "round", dashArray: isUnoff(t) ? UNOFF_DASH : null, label: labelOf(t) })
         .bindTooltip(esc(trailName(t)), { sticky: true, direction: "top", offset: [0, -8] })
         .on("click", (e) => { L.DomEvent.stopPropagation(e); openDetail(t); }));
@@ -10929,11 +10951,15 @@ out tags center qt;`;
     const color = w.c.cat === "path" ? UNRATED : byDiff ? diffColor(difficulty(w.tags)) : sp ? sp.base : state.colorBy === "loam" ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
     return { sp, color, dashArray: dotted ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null };
   };
+  const boxSnow = (w, sp, color) => (state.colorBy === "loam" ? addSnowEdge(boxLayer, sp, color, w.geom, { renderer: boxRenderer, weight: 4.5, opacity: 1, lineCap: "round" }) : null);
   function paintBox() {
     boxLines.forEach((x) => {
       const { sp, color, dashArray } = boxLook(x.w, x.dotted);
       x.line.setStyle({ color, dashArray });
       x.runs.forEach((l) => boxLayer.removeLayer(l));
+      if (x.snow) boxLayer.removeLayer(x.snow);
+      x.snow = boxSnow(x.w, sp, color);
+      if (x.snow) x.line.bringToFront();
       x.runs = addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray, lineCap: "round" });
     });
   }
@@ -11040,9 +11066,10 @@ out tags center qt;`;
       const dotted = w.c.unoff.length > 0 || unoffPick, { sp, color, dashArray } = boxLook(w, dotted);
       const name = (w.tags.name || w.tags["mtb:name"] || "").trim();
       boxLayer.addLayer(L.polyline(w.geom, { renderer: boxRenderer, color: "#fff", weight: 8, opacity: 0.9, interactive: false }));
+      const snow = boxSnow(w, sp, color);
       const line = L.polyline(w.geom, { renderer: boxRenderer, color, weight: 4.5, opacity: 1, dashArray, lineCap: "round", label: name });
       boxLayer.addLayer(line);
-      boxLines.push({ w, line, dotted, runs: addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray, lineCap: "round" }) });
+      boxLines.push({ w, line, snow, dotted, runs: addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray, lineCap: "round" }) });
       if (!name && !diff && !circle) { loose.push({ w, line }); return; }   // listed below as "Unnamed trail", joined where the pieces meet
       if (!name) { unnamed++; line.on("click", (e) => { L.DomEvent.stopPropagation(e); pickTrailAt(e.latlng); }); return; }
       const key = name.toLowerCase() + partOf(w.id, w.k, w.geom);   // pieces a forest road keeps apart are two trails
