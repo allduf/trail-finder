@@ -551,7 +551,7 @@
     // for the next moment (a popup making room for itself) aren't sent back to the native map.
     quietUntil = Date.now() + 1000;
     if (isFinite(e.x) && isFinite(e.y)) {
-      if (away && nativeAt) follow(nativeAt);   // a second far tap: measured from what the phone shows, as the first
+      if (away && nativeAt) { map.closePopup(); follow(nativeAt); }   // a second far tap: the first's popup closes, as on the flat map, and this one is measured from what the phone shows
       const at = map.latLngToContainerPoint(latlng), r = mapEl.getBoundingClientRect();
       const put = () => {
         following = true;
