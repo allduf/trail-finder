@@ -10001,7 +10001,7 @@ async function japanLookCheck() {
       // (the network's day ends at 10 p.m. in Japan: after that, tomorrow's)
       const jd = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10);
       a.forecast = { id: "jan-9999", title: "SW Hokkaido (Japan)", owner: "Japan Avalanche Network", tz: "Asia/Tokyo", url: "https://nadare.jp/", issued: new Date(Date.now() - 3600e3).toISOString(), validUntil: new Date(Date.parse(jd + "T22:00:00+09:00")).toISOString(), days: [{ date: jd, label: "", alp: 4, tln: 3, btl: 2 }], problems: [] };
-      a.local = { owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no: "21", issued: new Date(y).toISOString(), url: "https://niseko.nadare.info/", text: "Gates may open this morning.", ring: [42.7, 140.5, 42.7, 140.9, 43, 140.9, 43, 140.5] };
+      a.local = { owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no: "21", issued: new Date(y).toISOString(), url: "https://niseko.nadare.info/", text: "Gates may open this morning. 60cm new snow in last 24hrs.", ring: [42.7, 140.5, 42.7, 140.9, 43, 140.9, 43, 140.5] };
       return json(r, { ...d, builtAt });
     });
     // (two tours with a class: one Simple, one Complex; the others have none)
@@ -10070,7 +10070,7 @@ async function japanLookCheck() {
       return page.evaluate(() => (document.getElementById("skCond") || {}).textContent || "");
     };
     const jDate = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), old = await snowTile();
-    await page.evaluate((d) => { const a = window.tfSki.trip.dangerOn(42.874, 140.659, 900, 1200, d).area; window.__l = { ...a.local }; a.local.issued = new Date(Date.now() - 1000).toISOString(); a.local.text = "Moiwa base 6am: 60cm new snow in last 24hrs."; }, jDate);
+    await page.evaluate((d) => { const a = window.tfSki.trip.dangerOn(42.874, 140.659, 900, 1200, d).area; window.__l = { ...a.local }; a.local.issued = new Date(Date.now() - 1000).toISOString(); a.local.text = "Wind slab 30cm deep. Moiwa base 6am: 60cm new snow in last 24hrs."; }, jDate);
     const now = await snowTile();
     await page.evaluate((d) => { const a = window.tfSki.trip.dangerOn(42.874, 140.659, 900, 1200, d).area; Object.assign(a.local, window.__l); }, jDate);
     if (!/\d cm new/.test(now) || !/weather model's estimate\..*Snow measured today:.*Niseko Avalanche Info/.test(now)) bad.push("the Snow tile at Niseko doesn't name the measured snow of today's report: " + now.slice(0, 300));
@@ -10084,10 +10084,10 @@ async function japanLookCheck() {
       await page.waitForFunction((r) => [...document.querySelectorAll("dialog[open]")].some((d) => new RegExp(r).test(d.innerText)), re, { timeout: 15_000 }).catch(() => {});
       return page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map((d) => d.innerText).join("\n"));
     };
-    const simple = await askIt("simple ski tour near Niseko tomorrow", "No terrain estimate yet");
-    if (!/Nishikonbu/i.test(simple) || /Hirafu Route|Annupuri Kita/i.test(simple) || !/No terrain estimate yet for \d+ of the \d+ ski tours here/.test(simple)) bad.push("Ask offers a tour in Japan as Simple that isn't estimated so: " + simple.slice(0, 400).replace(/\n/g, " | "));
+    const simple = await askIt("simple ski tour near Niseko tomorrow", "No terrain estimate");
+    if (!/Nishikonbu/i.test(simple) || /Hirafu Route|Annupuri Kita/i.test(simple) || !/No terrain estimate for \d+ of the \d+ ski tours here/.test(simple)) bad.push("Ask offers a tour in Japan as Simple that isn't estimated so: " + simple.slice(0, 400).replace(/\n/g, " | "));
     const gates = await askIt("backcountry gates at Niseko today", "only through the gates");
-    if (!/only through the gates/.test(gates) || !/Access rules and sources/.test(gates) || /Hirafu Route/i.test(gates)) bad.push("Ask's answer on Niseko's gates has no rule or lists other tours: " + gates.slice(0, 400).replace(/\n/g, " | "));
+    if (!/only through the gates/.test(gates) || !/Access rules and sources/.test(gates) || /West Face Laps/i.test(gates) || !/\b2 ski tours\b/i.test(gates)) bad.push("Ask's answer on Niseko's gates has no rule or lists other tours: " + gates.slice(0, 400).replace(/\n/g, " | "));
     const danger = await askIt("avalanche danger near Niseko tomorrow", "one day at a time");
     if (!/one day at a time/.test(danger) || /next days too/.test(danger)) bad.push("Ask speaks of more forecast days than Japan has: " + danger.slice(0, 300).replace(/\n/g, " | "));
     await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));

@@ -1217,12 +1217,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   };
   // Each route's terrain class estimate and lowest and highest points, worked out every night (data/ski-terrain.json,
   // scripts/build-ski-terrain.mjs with ski-terrain.js): the trip planner light in the list without loading any terrain.
-  let terrain = null;
+  let terrain = null, terrainP = null, terrainOk = false;
   function loadTerrain() {
     if (terrain) return;
     terrain = {};
-    fetch("data/ski-terrain.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null))
-      .then((d) => { terrain = (d && d.routes) || {}; renderList(); if (selected && !$("skDetail").hidden) showCheck(); }).catch(() => {});
+    terrainP = fetch("data/ski-terrain.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null))
+      .then((d) => { terrain = (d && d.routes) || {}; terrainOk = !!(d && d.routes); renderList(); if (selected && !$("skDetail").hidden) showCheck(); }).catch(() => { setTimeout(() => { terrain = null; }, 20000); });   // asked again at the next list
   }
   // Spelling slips in mapped names (alex 2026-11-04: "Steep Creek Forest Serivce Road" on the Duffey).
   // A map file's number left in a club trail's name (2026-12-16 hunt L2, OSM way 1288174341): the Powder Mountain
@@ -3306,7 +3306,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // A local report of today (Niseko) measures the new snow the model only estimates, often far less: 14 cm beside 60 to
     // 120 cm on 2027-01-02. The model's number stays, named as one, with where the measured one is.
     const jl = condDay === 0 && !example && area0 && area0.local, jDay = (x) => Math.floor((x + 9 * 3600e3) / 864e5);
-    const meas = !!jl && /\d\s*cm/i.test(jl.text || "") && jDay(Date.parse(jl.issued)) === jDay(Date.now()) && !!localHtml(area0, info.top.lat, info.top.lon);
+    const meas = !!jl && /\d\s*cm\s+(?:of\s+)?(?:(?:new|fresh)\s+snow|in\s+(?:the\s+)?(?:last|past)\s+24)(?![^.]{0,40}(?:expected|forecast|likely))/i.test(jl.text || "") && jDay(Date.parse(jl.issued)) === jDay(Date.now()) && !!localHtml(area0, info.top.lat, info.top.lon);
     const big = condDay === 0 ? (snow24 >= 0.5 ? `${uCm(snow24)} new` : snow72 >= 0.5 ? `${uCm(snow72)} in 3 days` : "No new snow") : snowDay >= 0.5 ? `${uCm(snowDay)} that day` : "No snow that day";
     const snowTile = tile("skSnowNear", sCol, "Snow", big, [
       condDay === 0 ? { m: [snow24 >= 0.5 ? `last 24 h at the top, ${uCm(snow72)} in 3 days` : snow72 >= 0.5 ? "at the top, none in the last day" : "", next24 >= 1 ? `${uCm(next24)} more in the next day` : ""].filter(Boolean).join(" · ") || "at the top" } : { m: `${uCm(snow72)} in the 3 days before` },
@@ -7786,7 +7786,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       await loadSki();
       if (!ski) return { routes: [], huts: [] };
       const b = L.latLng(c[0], c[1]).toBounds(maxKm * 2000), lim = maxKm * 1000;
-      await loadCanIdx(); await loadCanada(b);
+      // The terrain estimates too, 1.5 s at most (rated: false when they aren't in: Ask says so, not "none is Simple").
+      loadTerrain();
+      await Promise.all([loadCanIdx().then(() => loadCanada(b)), terrainOk ? null : Promise.race([terrainP, new Promise((ok) => setTimeout(ok, 1500))])]);
       const groups = new Map();
       for (const r of ski.routes || []) {
         if (!r.name || (types && !types.includes(r.type)) || !r.bounds || !b.intersects(r.bounds)) continue;
@@ -7803,7 +7805,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       }).filter((x) => x.d <= lim).sort((x, y) => x.d - y.d);
       const huts = (ski.huts || []).map((h) => ({ name: h.name || "Hut", kind: KIND[h.kind] || "Hut", lat: h.lat, lon: h.lon, d: ptAway(c[0], c[1], h) }))
         .filter((h) => h.d <= lim).sort((x, y) => x.d - y.d);
-      return { routes, huts };
+      return { routes, huts, rated: terrainOk };
     },
     showHut: async (lat, lon) => {
       if (sport !== "ski") setSport("ski");

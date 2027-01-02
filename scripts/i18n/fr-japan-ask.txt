@@ -3,3 +3,5 @@ Whether a gate is open today isn't in the app: the resort posts it. ||| L'appli 
 The Japan Avalanche Network rates one day at a time: its bulletin names the day. ||| Le Japan Avalanche Network donne un indice pour un jour à la fois : son bulletin nomme le jour.
 That is a weather model's estimate. ||| C'est l'estimation d'un modèle météo.
 Snow measured today: ||| Neige mesurée aujourd'hui :
+Tours known to leave through these gates: ||| Sorties connues qui partent par ces barrières :
+The terrain estimates didn't load, so tours without one aren't in this list. Try again in a moment. ||| Les estimations du terrain n'ont pas chargé : les sorties sans estimation ne sont pas dans cette liste. Réessayez dans un instant.
