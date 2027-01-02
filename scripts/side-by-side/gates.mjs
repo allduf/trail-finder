@@ -24,8 +24,8 @@ export async function gatesWalk(h) {
   const FLAT = `(() => { const g = [...document.querySelectorAll(".sc-gate")]; const vis = g.filter((e) => !e.classList.contains("sc-crowd") && e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== "hidden");
     const m = ${MAP}; const v = window.tfPinSpread && window.tfPinSpread.view ? !!window.tfPinSpread.view() : null;
     const last = (window.__pins || []).slice(-1)[0] || null;
-    return { flatGates: g.length, shownGates: vis.length, zoom: m ? m.getZoom() : null, native: !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()), view: v, sends: (window.__pins || []).length, last, t: Math.round(performance.now()) }; })()`;
-  const fmt = (s) => s ? `native ${s.native ? "open" : "closed"} · flat zoom ${s.zoom} · gates on the flat map ${s.shownGates}/${s.flatGates} · tilt known ${s.view} · pins sends ${s.sends}${s.last ? ` (last: ${s.last.n} pins, ${s.last.gates} gates, ${Math.round((s.t - s.last.t) / 100) / 10} s ago)` : ""}` : "page didn't answer";
+    return { b3: (document.getElementById("btn3d") || { getAttribute: () => "" }).getAttribute("aria-pressed") === "true" ? "2D map" : "3D", flatGates: g.length, shownGates: vis.length, zoom: m ? m.getZoom() : null, native: !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()), view: v, sends: (window.__pins || []).length, last, t: Math.round(performance.now()) }; })()`;
+  const fmt = (s) => s ? `button "${s.b3}" · native ${s.native ? "open" : "closed"} · flat zoom ${s.zoom} · gates on the flat map ${s.shownGates}/${s.flatGates} · tilt known ${s.view} · pins sends ${s.sends}${s.last ? ` (last: ${s.last.n} pins, ${s.last.gates} gates, ${Math.round((s.t - s.last.t) / 100) / 10} s ago)` : ""}` : "page didn't answer";
   say("## Gate labels after native 3D takes over (iPhone simulator, Skiing, Slackcountry on)\n");
   for (const [name, lat, lon, z] of SPOTS) {
     phone.kill(); await sleep(2000);
@@ -44,9 +44,14 @@ export async function gatesWalk(h) {
     phone.shot(join(OUT, "shots", `gates-${z}-0-flat.png`));
     say(`### ${name} (zoom ${z}), ${sc}`);
     say(`- before 3D: ${fmt(before)}`);
+    // The first 3D of a fresh app asks to agree first (risk.js): then 3D is tapped again, as a person would. The button reads
+    // "2D map" once the map has tipped.
+    const label = () => jsq(`(() => { const b = document.getElementById("btn3d"); return b ? (b.getAttribute("aria-pressed") === "true" ? "2D map" : "3D") : ""; })()`, "");
     const tt = await tap("#btn3d"); if (tt) say(`- 3D tap: ${tt}`);
     await sleep(1500);
-    if (await agree()) await sleep(1500);
+    if (await agree()) { await sleep(1500); say("- agreed to the 3D note"); }
+    for (let i = 0; i < 2 && /^\s*3D\s*$/.test(await label()); i++) { await tap("#btn3d"); await sleep(1500); if (await agree()) await sleep(1500); }
+    say(`- 3D button now reads "${(await label()).trim()}"`);
     for (const at of [1, 2, 3, 5, 8, 12, 15]) {
       await sleep(at === 1 ? 1000 : (at - [1, 2, 3, 5, 8, 12, 15][[1, 2, 3, 5, 8, 12, 15].indexOf(at) - 1]) * 1000);
       const s = await jsq(FLAT, null);
