@@ -4808,6 +4808,9 @@ async function sportRun(sport, dev) {
       const pg = await p.ctx.newPage();
       await pg.addInitScript(() => { localStorage.setItem("tf:lang", "fr"); localStorage.setItem("tf:sport", JSON.stringify("ski")); });
       await pg.route(/\/data\/avalanche\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(avy) }));
+      // No riders' reports: their titles are shown in the rider's own words (PR 1622's phone test, 2027-01-02: a real report 6 km
+      // away was called "Storm Slab Avalanche on...", and every pull request would have failed while it was in the list).
+      await pg.route(/\/data\/avalanche-reports\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ builtAt: new Date().toISOString(), days: 14, reports: [] }) }));
       await pg.route(/api\.avalanche\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "[]" }));
       let r = null;
       try {
