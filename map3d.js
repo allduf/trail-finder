@@ -289,7 +289,7 @@
         if (parts[0][0][2] != null) airHits = true;
         else hitLines.push({ type: "Feature", geometry, properties: { i: hits.length - 1, w: Math.max(o.weight || 3, TOUCH ? 24 : 14) } });
       }
-      if (!o.stroke || !(o.opacity > 0)) return;
+      if (!o.stroke || !(o.opacity > 0) || (o.snowEdge && faded(o))) return;   // (a snowy trail's edge would show through a faded line)
       lines.push({ type: "Feature", geometry, properties: { c: o.color, w: o.weight * LINE_SCALE, o: faded(o) ? o.opacity * 0.6 : o.opacity, k: order + (o.z3d || 0) * 1e6,   /* z3d: a line drawn under or over the rest (hike edges, the open hike) */ d: o.dashArray ? (o.lineCap === "round" && dotKey(o.dashArray, o.weight)) || dashKey(o.dashArray, o.weight) : "",
       } });
       // MTB trail names stay off the 3D map in the other sports, as the 2D map hides them there (alex 2026-11-02:

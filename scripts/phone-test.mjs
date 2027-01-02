@@ -1404,19 +1404,27 @@ async function sportRun(sport, dev) {
       const was = await page.evaluate(() => { const m = window.tfLeaflet, c = m.getCenter(), z = m.getZoom(); m.setView([50.755, -120.36], 13, { animate: false }); document.querySelector('#lmColours [data-c="loam"]').click(); return [c.lat, c.lng, z]; });
       const read = () => page.evaluate(() => {
         const snow = [], edge = new Map(), see = window.tfLeaflet.getBounds();
+        let canvas = null;
         window.tfLeaflet.eachLayer((l) => {
           if (!(l instanceof window.L.Polyline) || l instanceof window.L.Polygon) return;
-          const c = l.options.color, k = JSON.stringify(l.getLatLngs());
-          if (c === "#a9c4e6" && see.intersects(l.getBounds())) snow.push([k, l.options.weight, l.options.opacity]); else if (c === "#1f3a5f") edge.set(k, l.options.weight);
+          const c = l.options.color, g = l.getLatLngs(), parts = (Array.isArray(g[0]) ? g : [g]).map((x) => JSON.stringify(x));
+          if (c === "#a9c4e6" && see.intersects(l.getBounds())) parts.forEach((k) => snow.push([k, l.options.weight, l.options.opacity]));
+          else if (c === "#1f3a5f" && l.options.opacity > 0) parts.forEach((k) => edge.set(k, l.options.weight));
+          if (l.options.renderer && l.options.renderer.options.pane === "allTrails") canvas = l.options.renderer;
         });
+        // In the order the canvas draws them: a trail's edge comes before the trail itself.
+        const at = new Map();
+        let over = 0;
+        for (let d = canvas && canvas._drawFirst, i = 0; d; d = d.next, i++) { const c = d.layer.options.color, g = d.layer.getLatLngs(); for (const x of Array.isArray(g[0]) ? g : [g]) { const k = JSON.stringify(x); if (c === "#a9c4e6") at.set(k, i); else if (c === "#1f3a5f" && at.has(k)) over++; } }
         const li = [...document.querySelectorAll("#keyList li")].find((x) => /\d cm/.test(x.textContent));
-        return { snow: snow.length, bare: snow.filter(([k, w]) => !(edge.get(k) > w)).length, faint: snow.filter(([, , o]) => o < 1).length, key: li ? getComputedStyle(li.querySelector("i")).boxShadow : "none" };
+        return { snow: snow.length, over, bare: snow.filter(([k, w]) => !(edge.get(k) > w)).length, faint: snow.filter(([, , o]) => o < 1).length, key: li ? getComputedStyle(li.querySelector("i")).boxShadow : "none" };
       });
       try {
         let r = await read();
         for (let i = 0; i < 40 && !r.snow; i++) { await wait(250); r = await read(); }
         if (!r.snow) throw new Error("no trail under snow came up in Loam colours around Kamloops");
         if (r.bare || r.faint) throw new Error(`${r.bare} of ${r.snow} snowy trails have no dark edge, ${r.faint} let it show through`);
+        if (r.over) throw new Error(`${r.over} dark edges are drawn over their own trail`);
         if (r.key === "none") throw new Error("the Key's snow line has no dark edge");
       } finally { await page.evaluate(([a, o, z]) => { document.querySelector('#lmColours [data-c="diff"]').click(); window.tfLeaflet.setView([a, o], z, { animate: false }); }, was); }
     }, 300);
@@ -7806,6 +7814,7 @@ async function appBuild(kind, desk = false) {
         await tap3d(); await wait(400);
         if ((await lastTilt()) !== true) throw new Error("3D didn't tip the native map up");
         if (!/2D/.test(await b3Text())) throw new Error(`the 3D button reads "${await b3Text()}", not 2D map`);
+        if (/\u25ad/.test(await b3Text())) throw new Error("the 2D map button has its old empty rectangle back (alex 2027-01-01)");
         const r = await ev(() => {
           const out = [], b3 = document.getElementById("btn3d"), lb = document.getElementById("layersBtn");
           for (const el of [b3, lb]) {
