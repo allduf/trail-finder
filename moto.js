@@ -2354,7 +2354,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop && x.type !== "rider" && x.type !== "site"), riders = c.items.filter((x) => !x.stop && x.type === "rider");
     const sites = c.items.filter((x) => x.type === "site");
     let h = r.liveNote ? `<div class="mt-warn hard"><b>${r.file ? "Changed since you opened it" : "Changed since you planned it"}:</b> ${esc(r.liveNote)}</div>` : "";
-    if (r.avoided.length) h += `<div class="mt-warn ok"><b>Went around:</b> ${r.avoided.map((x) => esc(x.label)).join("; ").replace(/([^.…])$/, "$1.")}</div>`;
+    if (r.avoided.length) h += `<div class="mt-warn ok"><b>Went around:</b> ${r.avoided.map((x) => esc(x.label) + keptAt(x)).join("; ").replace(/([^.…])$/, "$1.")}</div>`;
     h += stops.map((x) => `<div class="mt-warn"><b>${stopHead(x)}:</b> ${esc(dot(x.label))}${keptAt(x)} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : !goAround(x) ? "Today's road conditions are off, so the route doesn't go around it." : r.longWay && LONG_OK.has(x.type) ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
     const warnHtml = (x) => `<div class="mt-warn hard">${esc(dot(x.label))}${keptAt(x)} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`;
     h += warns.slice(0, 6).map(warnHtml).join("") + sites.map(warnHtml).join("") + riders.slice(0, 6).map(warnHtml).join("");

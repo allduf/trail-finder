@@ -8789,6 +8789,8 @@ out body;`;
     cwfis: `${lnk("https://cwfis.cfs.nrcan.gc.ca/interactive-map", "CWFIS fire map")} and the local fire agency`,
   };
   const CWFIS_CITE = "Canadian Wildland Fire Information System (CWFIS), Natural Resources Canada, Canadian Forest Service";
+  // A source not read for a week: its kept areas are gone from the file (build-roads.mjs), which must not read as "none".
+  const fireGap = (f) => Object.values(f.readAt || {}).some((t) => Date.now() - Date.parse(t) > 6.5 * 864e5);
   const fireAt = (x) => (x.at && window.tfAsOf ? ` · <span>as of ${esc(window.tfAsOf(Date.parse(x.at)))}</span>` : "");
   const fireWho = (x) => (x.src === "ab" ? "Alberta Wildfire fire" : x.src === "cwfis" ? `${FIRE_AGENCY[x.ag] || x.ag || "Agency"} fire` : "BC Wildfire Service fire");
   const FEAT_MIN_ZOOM = 13;
@@ -8936,7 +8938,7 @@ out body;`;
     const add = (f, src) => {
       if (!f || f.v !== 1) return;
       const tag = (list) => (list || []).map((x) => ({ src, at: f.builtAt, ...x }));   // its own at: kept from an earlier read, its source did not answer
-      fires = { at: fires.at || f.builtAt, fires: [...fires.fires, ...tag(f.fires)], perims: [...fires.perims, ...withRings(tag(f.perims))],
+      fires = { at: fires.at || f.builtAt, gap: fires.gap || fireGap(f), fires: [...fires.fires, ...tag(f.fires)], perims: [...fires.perims, ...withRings(tag(f.perims))],
         restr: [...fires.restr, ...withRings(tag(f.restr))], evac: [...fires.evac, ...withRings(tag(f.evac))] };
       drawFires(); layerStats();
     };
@@ -9047,7 +9049,7 @@ out body;`;
       fires.fires.forEach((x) => { if (c.distanceTo([x.lat, x.lon]) <= FIRE_NEAR_KM * 1000) n[fireStage(x.st)]++; });
       const parts = [["oc", "out of control"], ["bh", "being held"], ["uc", "under control"], ["fire", "burning"]].filter(([g]) => n[g])
         .map(([g, t]) => [(FIRE_STYLE[g] || FIRE_STYLE.fire).bg, `${n[g]} ${t}`]);
-      fire = parts.length ? statLine([...parts, [null, `within ${FIRE_NEAR_KM} km`]]) : statLine([[null, `No active fires listed within ${FIRE_NEAR_KM} km`]]);
+      fire = parts.length ? statLine([...parts, [null, `within ${FIRE_NEAR_KM} km`]]) : statLine([[null, fires.gap ? "Some fire lists couldn't be read this week" : `No active fires listed within ${FIRE_NEAR_KM} km`]]);
     }
     if (fs.dataset.h !== fire) { fs.dataset.h = fire; fs.innerHTML = fire; }
   }
@@ -9055,7 +9057,7 @@ out body;`;
   $("firesBtn").addEventListener("click", () => {
     state.fires = !state.fires; store.set("fires", state.fires);
     syncFiresBtn(); loadFires(); drawFires(); renderKey();
-    if (state.fires && fires && fires.at && !fires.fires.length && !fires.perims.length && !fires.restr.length && !fires.evac.length) setStatus("The fire agencies' lists show no active wildfires or fire closures in the area right now.");
+    if (state.fires && fires && fires.at && !fires.gap && !fires.fires.length && !fires.perims.length && !fires.restr.length && !fires.evac.length) setStatus("The fire agencies' lists show no active wildfires or fire closures in the area right now.");
   });
   // A gate with no open/locked tag (about 140 near trails, fix list 2026-10-28): what the roads it sits on say. A road
   // through it closed to public vehicles (access=private, no...) means it's probably locked; one open to them
@@ -11496,7 +11498,7 @@ out tags center qt;`;
         .then((f) => { if (!f) return had; nightlyFiles.set(n, Promise.resolve(f)); nightlyFail.delete(n); return f; });
     })).then((fs) => { const out = fs.filter((f) => f && f.v === 1).flatMap((f) =>
       [...withRings(f.restr).map((a) => ({ ...a, what: a.kind === "ohv" || a.kind === "ban" || a.kind === "frestr" ? a.kind : "restr" })), ...withRings(f.evac).map((a) => ({ ...a, what: a.kind === "alert" ? "alert" : "order" })),
-        ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label }))); if (nightlyFail.has("fires.json") || nightlyFail.has("fires-ca.json")) out.failed = true; return out; }),   // what loaded is used; .failed says the rest wasn't read
+        ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label }))); if (nightlyFail.has("fires.json") || nightlyFail.has("fires-ca.json") || fs.some((f) => f && fireGap(f))) out.failed = true; return out; }),   // what loaded is used; .failed says the rest wasn't read
     load: () => { const v = map.getBounds(); ZONES.filter((z) => z.bounds.intersects(v)).forEach((z) => { loadZoneTrails(z); roadZone(z); }); caIndexLoad().then(() => caZonesIn([v]).forEach((z) => { loadZoneTrails(z); roadZone(z); })); } };
   // Where to ride today (status.js): the zones, nightly files, ridden trails and where you are.
   // zonesNear: the home zones within km of c, plus (outside the home regions) the Canada map chunks there.

@@ -317,7 +317,8 @@ const ringsBox = (g) => { let s = 90, w = 180, n = -90, e = -180; g.forEach((r) 
 
 // A source that can't be read keeps its last entries, each with the time it was read (at), which the app shows instead of
 // the file's. readAt: when each source was last read, for the alert on old data (scripts/ci/clock.mjs).
-// Dropped after a week: a fire order that ended long ago must not stay on the map because its source moved.
+// Dropped after a week: a fire order that ended long ago must not stay on the map because its source moved. The app then
+// says the list could not be read (fireGap in index.html, from readAt), never that there is none.
 const KEEP_MS = 7 * 864e5;
 const keepOld = (old, key, src) => ((old && old[key]) || []).filter((x) => !src || x.src === src).map((x) => ({ at: old.builtAt, ...x })).filter((x) => Date.now() - Date.parse(x.at) < KEEP_MS);
 const readTimes = (old, got) => Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v ? builtAt : (old && ((old.readAt || {})[k] || old.builtAt)) || builtAt]));
@@ -363,6 +364,7 @@ async function canadaFires() {
   });
   const m3 = await part("CWFIS fire areas", async () => {
     const reported = cw || keep("fires", "cwfis");
+    if (!cw && !reported.length) throw new Error("no fire list to match them with");
     if (!reported.length) return [];
     const fc = await getJson(wfsUrl(CWFIS, "public:m3_polygons_current"), "CWFIS fire areas");
     const perims = (fc.features || []).filter((f) => f.geometry).map((f) => {

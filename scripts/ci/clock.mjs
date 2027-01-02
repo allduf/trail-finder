@@ -45,10 +45,9 @@ const DATA = [
   // "built" moves on even when a province isn't read (its events are then dropped after an hour): each one's own time.
   { name: "Highway closures of a province (511)", url: "https://photos.trailfinderapp.ca/live/road-events.json", hours: 26, source: true, times: (j) => Object.values(j.read) },
 ];
-const AGE_MIN = 30;       // ages are looked at this often
-const FIRST_MIN = 45;     // and first this long after a watcher starts (late jobs catch up first)
-// 16:00 to 16:45 UTC, 9 AM in Vancouver. Not longer than FIRST_MIN: of two watchers taking turns then, only one can tell.
-const morning = (now) => { const d = new Date(now); return d.getUTCHours() === 16 && d.getUTCMinutes() < FIRST_MIN; };
+const AGE_MIN = 30;       // ages are looked at this often, and first this long after a watcher starts (late jobs catch up first)
+// 9 to 11 AM in Vancouver: wide enough for a look and another try. When two watchers take turns in it, both may tell.
+const morning = (now) => [16, 17].includes(new Date(now).getUTCHours());
 const UNREADABLE = 3;     // looks in a row a file can't be read before that counts as a problem
 
 // ---------- cron lines ----------
@@ -109,7 +108,7 @@ function selfTest() {
   is("the oldest time counts", ageOf(d, { a: "2027-01-02T04:00:00Z", b: "2027-01-02T01:00:00Z" }, at("05:00")), 4);
   is("a missing time is a problem", ageOf(d, { a: "2027-01-02T04:00:00Z" }, at("05:00")) === Infinity, true);
   const down = [{ name: "A" }, { name: "B", source: true }], tell = (told, s) => toTell(down, told, at(s)).map((b) => b.name).join();
-  is("a job's file is told at any hour, an outside source in the morning, each once", [tell([], "03:00"), tell(["A"], "16:30"), tell(["A", "B"], "16:40"), tell(["A"], "16:50")], ["A", "B", "", ""]);
+  is("a job's file is told at any hour, an outside source in the morning, each once", [tell([], "03:00"), tell(["A"], "16:30"), tell(["A", "B"], "16:40"), tell(["A"], "18:00")], ["A", "B", "", ""]);
   is("what the phone says", message([{ name: "Closures", age: 15.2 }, { name: "Road notes", age: Infinity }]).body, "Closures: 15 hours old. Road notes: can't be read. Ask Claude to look at the data jobs.");
   console.log(fails ? `${fails} check(s) failed` : "all good");
   process.exit(fails ? 1 : 0);
@@ -177,7 +176,7 @@ else {
   const FILE = join(process.env.RUNNER_TEMP || tmpdir(), "clock.json"), now = Date.now();
   let state = null;
   if (!DRY) try { state = JSON.parse(readFileSync(FILE, "utf8")); } catch { /* a new watcher */ }
-  state = state || { done: {}, unread: {}, told: [], nextAge: DRY ? 0 : now + FIRST_MIN * 6e4 };
+  state = state || { done: {}, unread: {}, told: [], nextAge: DRY ? 0 : now + AGE_MIN * 6e4 };
   const save = () => { if (!DRY) writeFileSync(FILE, JSON.stringify(state)); };
   await startDue(state, now);
   save();

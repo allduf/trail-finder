@@ -218,7 +218,7 @@ async function ontarioParks() {
   const pins = new Map(((old.on || []).filter((a) => a.c)).map((a) => [a.park, a.c]));
   const out = [];
   // seen: park notices on the page (none about a trail is an answer, none at all is a page that changed).
-  // lost: about a trail, but its park could not be placed on the map.
+  // lost: about a trail, but the place search did not answer for its park.
   let seen = 0, lost = 0;
   for (const m of page.matchAll(/<strong>([^<]+?)\s+-\s+([^<]+?)<\/strong>\s*<\/p>\s*<div[^>]*>([\s\S]*?)<\/div>/g)) {
     const park = text(m[1]).replace(/\s+/g, " "), kind = text(m[2]).replace(/\s+/g, " "), body = text(m[3]);
@@ -234,9 +234,9 @@ async function ontarioParks() {
       try {
         const r = await get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ca&q=${encodeURIComponent(park + ", Ontario")}`, "json");
         pins.set(park, r[0] ? [+(+r[0].lat).toFixed(4), +(+r[0].lon).toFixed(4)] : null);
-      } catch { pins.set(park, null); }
+      } catch { pins.set(park, null); lost++; }
     }
-    if (!pins.get(park)) { lost++; continue; }
+    if (!pins.get(park)) continue;
     out.push({ park, c: pins.get(park), kind, title: clip(lines[0], 200), desc: clip(lines.slice(1).join(" "), 360),
       closed: lines.some((l) => /closed|closure/i.test(l)), url: "https://www.ontarioparks.ca/alerts" });
   }
