@@ -4063,11 +4063,23 @@ async function sportRun(sport, dev) {
           const t0 = performance.now(); document.getElementById("skOther").click(); const ms = Math.round(performance.now() - t0);
           const second = (document.getElementById("skOther") || {}).textContent || "", title = txt().slice(0, 60), pts = localStorage.getItem("tf:skiPlan");
           document.getElementById("skOther").click();
+          // A tap where the two ways share the ground is the map's, one on the other way alone picks it; an old pick goes
+          // when the tour no longer has a climb by a trail (code review 2027-01-02).
+          const tapLine = (at) => { let l = null; window.tfLeaflet.eachLayer((x) => { if (x.options && x.options.color === "#7048e8" && x.options.opacity === 0) l = x; }); if (l) l.fire("click", { latlng: window.L.latLng(at) }); return !!l; };
+          const by = () => /by the trail/.test(txt().slice(0, 60)), line = tapLine(A); await sleep(100); const shared = by();
+          tapLine([50.168, -122.84]); await sleep(100); const alone = by();
+          R.route = async () => mk([A, M, B], 15000, 0);
+          S.planSet(JSON.parse(localStorage.getItem("tf:skiPlan")).map((p, i) => (i ? [50.1613, p[1], p[2]] : p)), { safe: true });
+          await wait(() => !document.querySelector("#skPlan .sk-safe-wait") && document.querySelector("#skPlan .ss-row")); const gone = !/trail":1/.test(localStorage.getItem("tf:skiPlan"));
+          if (!line || shared || !alone || !gone) return { both, first, second, title, pts, ms, tap: `line ${line}, tap on the shared start picked ${shared}, tap on the other way picked ${alone}, old pick gone ${gone}` };
+          S.planSet([A, B], { safe: true }); R.route = async () => { const o = mk([A, M, B], 15000, 0); o.trail = async () => mk([A, [50.168, -122.84], B], 4600, 1400); return o; };
+          S.planSet([A, [50.1614, B[1]]], { safe: true }); await wait(() => document.getElementById("skOther"));
           return { both, first, second, title, pts, ms, back: document.getElementById("skOther").textContent, pts2: localStorage.getItem("tf:skiPlan") };
         } finally { R.route = was.route; window.tfRiskOk = was.risk; const c = document.getElementById("skPlanClear"); if (c) c.click(); localStorage.removeItem("tf:skiTours"); localStorage.removeItem("tf:skiPlanTour"); }
       });
       if (!u.both) throw new Error(`the way by the trail isn't on the card: "${u.t}"`);
       if (!/By the trail/.test(u.first) || !/30°\+ slopes/.test(u.first)) throw new Error(`the trail's button doesn't give its steep metres: "${u.first}"`);
+      if (u.tap) throw new Error(u.tap);
       if (!/Less exposed/.test(u.second) || !/by the trail/.test(u.title) || !/"trail":1/.test(u.pts)) throw new Error(`a tap on By the trail didn't make it the tour: "${u.title}", other way "${u.second}", ${u.pts}`);
       if (!/By the trail/.test(u.back) || /trail/.test(u.pts2)) throw new Error(`going back to Less exposed didn't work: "${u.back}", ${u.pts2}`);
       if (u.ms > 2000) throw new Error(`picking the other way took ${u.ms} ms (2 s at most)`);

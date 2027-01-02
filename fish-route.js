@@ -310,7 +310,7 @@
       strokeLine(gm.map(ll), putLine(shut ? L_PATH : L_TRACK, false, nameOf(r.name || "")));
     }
     for (const e of extra || []) if (e.pts && e.pts.length > 1 && !e.nogo) {
-      const path = putLine(L_PATH, false, nameOf(e.name || "")), put = e.ski ? (i) => { if (!g.line[i]) g.flag[i] |= F_LINE; path(i); } : path;
+      const path = putLine(L_PATH, false, nameOf(e.name || "")), put = e.ski ? (i) => { if (!g.line[i]) g.flag[i] |= F_LINE; path(i); } : (i) => { g.flag[i] &= ~F_LINE; path(i); };   // (a trail on the same spot counts, whichever came first)
       strokeLine(e.pts.map(ll), e.way ? (i) => { put(i); g.name[i] = nameOf(e.name || ""); g.flag[i] |= F_WAY; } : put);
     }
     // Ground that can't be crossed though the terrain model says it can (Skiing's data/ski-hand/ "nogo": a ridge of rock
