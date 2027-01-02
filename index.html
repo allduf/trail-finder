@@ -8555,7 +8555,7 @@ out body;`;
           if (f && f.v === 1) {
             await breather();
             Object.assign(zd, zoneExtras(f, list));
-            if ((f.mvRef || []).length) { mvWait.push([{ mvRef: f.mvRef }, zd]); mvLoad(); mvWarm(); }
+            if ((f.mvRef || []).length && roadData.get(z.id) === zd) { mvWait.push([{ mvRef: f.mvRef }, zd]); mvLoad(); mvWarm(); }
             if (state.roads || state.areas) { areaKey = ""; drawRoadExtras(); }
           }
           return zd;

@@ -2942,6 +2942,12 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const sub = [f ? `<b>${esc(FIT[f][0])}</b>` : "", next ? `${window.tfLine ? window.tfLine("⛽", 14) : ""} ${esc(next.name || "gas")} ${fmtKm(next.km)}${next.straight ? " away" : " on the route"}` : "", left != null ? `about ${Math.max(0, left)} km in the tank` : ""].filter(Boolean).join(" · ");
     return { name: rideRoad.name, sub: low ? `<b>Low fuel:</b> ${sub}` : sub, color: low ? "#e03131" : f === "no" ? "#e03131" : f === "hard" ? "#f08c00" : ACC };
   }
+  // A fix the page slept through (phone locked): only counted, for the fuel range and the check-in alarm; nothing is drawn.
+  function rideMore(p, acc) {
+    if (lastP && fill) { const d = kmBetween(lastP, p); if (d < 5) fill.km += d; }
+    noteMove(p, acc);
+    lastP = p;
+  }
   function filledUp() { fill = { km: 0, at: Date.now() }; store.set("motoFill", fill); hint(`Tank full: about ${rangeOf(cur())} km to go. The ride bar counts it down.`); }
 
   // ---------- quick actions, views, layers ----------
@@ -4072,7 +4078,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   window.tfMoto = {
     crown3d: () => crown3d(),   // native-fishing.js: Crown land in native 3D (K5)
     spot(lat, lon) { setSpot(lat, lon, "tap"); spotUp(); },   // a shared spot (ski-points.js #pin=)
-    rideInfo,
+    rideInfo, rideMore,
     openLog,
     openTrip: async (id) => { await openTrips(); showTrip(id); },   // Ask in plain words (ask.js): one ADV route
     safeOn: () => (safe.on ? safe.mins : 0),   // the Ride page's Check-in alarm row (index.html): minutes when on

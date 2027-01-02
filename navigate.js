@@ -65,6 +65,7 @@
     catch { return null; }                         // couldn't be kept: the ride stays as it was and is offered again
   }
   const NO_DROP = "Couldn't drop the ride: this device's storage may be full. The ride is still here.";
+  const END_ANYWAY = "Couldn't keep a copy of this ride: this device's storage may be full. End the ride anyway? It is then gone for good. Cancel keeps it going.";
   const NO_SAVE = "Couldn't save the ride: this device's storage may be full. The ride is still here: free up some space, then tap Save ride again.";
   async function dropOld() {
     try { const os = await store("readwrite"); for (const k of await done(os.getAll())) if (k.dropped && Date.now() - k.dropped > DROP_KEEP_MS) os.delete(k.id); } catch {}
@@ -516,7 +517,13 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
   function onFix(pos, more) {
     const c = pos.coords, t = pos.timestamp || Date.now(), p = [c.latitude, c.longitude];
     lastFix = { c, t };
-    if (more) { if (route && routeAlong(p, c.accuracy).best.d <= OFF_M) route.on = true; keepFix(c, t, true); return; }
+    if (more) {
+      if (route && routeAlong(p, c.accuracy).best.d <= OFF_M) { route.on = true; route.offSince = 0; route.alerted = false; }
+      ride.on = null;   // the trail and the way ridden on it are worked out again from the newest fix
+      if (document.body.classList.contains("sport-moto") && window.tfMoto && window.tfMoto.rideMore) window.tfMoto.rideMore(p, c.accuracy);
+      keepFix(c, t, true);
+      return;
+    }
     if (Date.now() - nightAt > 30000) nightCheck();   // light by day, dark after sunset (every 30 s)
     drawYou();
     const g = map.touchGestures || map.touchZoom || {}, busy = map._animatingZoom || g._zooming || g._rotating || L.Draggable._dragging || map._tfHeld3d;
@@ -541,7 +548,9 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
       showTip("Your ride isn't being stored on this device right now. Its storage may be full: free up some space to keep the ride.", 0, () => {});
     });
   }
+  let held = null;   // the fixes that come while Don't save is at work: back in the ride if it goes on
   function keepFix(c, t, more) {
+    if (held) { held.push([c, t]); return; }
     if (!rec || rec.paused || (c.accuracy > MAX_ACC_M && !(STATS.weakOk && STATS.weakOk(c.accuracy, t, rec.points[rec.points.length - 1])))) return;
     const q = [+c.latitude.toFixed(6), +c.longitude.toFixed(6), c.altitude == null ? null : +c.altitude.toFixed(1), t, Math.round(c.accuracy)];
     const last = rec.points[rec.points.length - 1], fresh = (rec.breaks || []).includes(rec.points.length);
@@ -1532,11 +1541,14 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     askBusy(true);                               // no second tap while it works
     await lastFixes();
     if (!rec) { askBusy(false); return; }
-    const r = rec; rec = null;                    // nothing may write the ride back as "being recorded"
+    const r = rec; rec = null; held = [];         // nothing may write the ride back as "being recorded"
     const kept = await dropCurrent(r), stuck = !kept && !r.drive && r.points.length > 1;
     askBusy(false);
-    if (stuck) { rec = r; alert(NO_DROP); return; }   // couldn't be kept: it goes on, with the phone's own copy of its GPS points
-    rec = r; leave();                             // the GPS stops only now: stopping it deletes the phone's copy
+    const late = held; held = null; rec = r;
+    // Couldn't be kept: it goes on, with the phone's own copy of its GPS points, unless it is ended for good.
+    if (stuck && !confirm(END_ANYWAY)) { late.forEach((f) => keepFix(f[0], f[1], true)); drawTrack(); trackOld = false; return; }
+    leave();                                      // the GPS stops only now: stopping it deletes the phone's copy
+    if (stuck) delCurrent();
     if (kept) droppedNote(kept);
   });
   $("navSave").addEventListener("click", async () => {

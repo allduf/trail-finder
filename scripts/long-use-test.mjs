@@ -25,8 +25,9 @@ const phoneGps = () => {
 };
 
 export async function lockedRideProblems({ page, ctx }, SITE) {
+  let keepOn = true;   // the answer to "End the ride anyway?"
   const bad = [], said = [], MIN = 30, wait = (ms) => page.waitForTimeout(ms);
-  page.on("dialog", (d) => { said.push(d.message()); d.accept().catch(() => {}); });
+  page.on("dialog", (d) => { said.push(d.message()); (keepOn && /gone for good/.test(d.message()) ? d.dismiss() : d.accept()).catch(() => {}); });
   await ctx.addInitScript(phoneGps);
   await page.goto(SITE, { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForFunction(() => window.tfRide && window.tfRide.start && window.tfGps, null, { timeout: 30_000 });
@@ -92,8 +93,10 @@ export async function lockedRideProblems({ page, ctx }, SITE) {
     await stop(btn);
     if (!(await riding()) || await stops()) { bad.push(`${name} with the phone's storage full ends the ride, or deletes the phone's own copy`); return bad; }
     if (!said.some((t) => /storage may be full/.test(t))) bad.push(`${name} with the phone's storage full says nothing (${said.join(" / ")})`);
-    await page.evaluate(() => { window.__gps.full = false; });
   }
+  // ...and a ride that can't be kept can still be ended, once the rider says so.
+  keepOn = false; await stop("#navDrop");
+  if (await riding()) bad.push("with the phone's storage full a ride can't be ended at all");
   return bad;
 }
 
