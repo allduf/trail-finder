@@ -466,12 +466,12 @@
       `Who: ${pl.who || "me"}${t.people > 1 ? ` (${t.people} people)` : ""}`,
       ...(t.hut ? [`Water: ${t.hut.name}, ${ll(t.hut)}`] : []),
       ...(t.launch ? [`Boat launch: ${t.launch.name}, ${ll(t.launch)}`] : []),
-      `${t.nights ? `First day: ${dayWord(t.date)}. Nights: ${t.nights}` : `Day: ${dayWord(t.date)}`}. Back at the car by ${when(pl.out)}`,
+      `${t.nights ? `First day: ${dayWord(t.date)}. Nights: ${t.nights}` : `Day: ${dayWord(t.date)}`}. Back at the car by ${pl.outW || when(pl.out)}`,
       ...(E.linesOf(t).length ? [`Lines: ${E.linesOf(t).map((x) => x.name).join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}`] : []),
       ...(st === "boat" ? [`Boat: describe it here (colour, size, motor)`] : []),
-      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a fishing trip${st === "boat" ? " on the water" : st === "ice" ? " on the ice" : ""}. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
-        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a fishing trip${st === "boat" ? " on the water" : st === "ice" ? " on the ice" : ""}. Read them this plan.`,
+      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a fishing trip${st === "boat" ? " on the water" : st === "ice" ? " on the ice" : ""}. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
+        : `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a fishing trip${st === "boat" ? " on the water" : st === "ice" ? " on the ice" : ""}. Read them this plan.`,
     ].join("\n");
   }
 

@@ -9,11 +9,12 @@ name: Crash and error alert
 # 5 hours; the loam alerts ran 2 of 5 times; 10:30 UTC jobs started at 19:35). So one run keeps watching: it checks
 # every 5 minutes for about 5 h 40 min, then starts the next run itself. The schedule only restarts that chain if it
 # ever breaks; a second watcher waits in the queue rather than running beside it.
+# The same watcher starts the conditions jobs on time and warns when their data gets too old (scripts/ci/clock.mjs).
 on:
   schedule:
     - cron: "4,19,34,49 * * * *"
   pull_request:
-    paths: ["scripts/app-alert.mjs", "scripts/test-devices.mjs", "scripts/push-send.mjs", "scripts/admin-push.mjs", ".github/workflows/app-alert.yml"]
+    paths: ["scripts/app-alert.mjs", "scripts/test-devices.mjs", "scripts/push-send.mjs", "scripts/admin-push.mjs", "scripts/ci/clock.mjs", ".github/workflows/app-alert.yml"]
   workflow_dispatch:   # "Run workflow" button; tick "test" to send one test notification to the alert phones
     inputs:
       test:
@@ -23,7 +24,7 @@ on:
 
 permissions:
   contents: read
-  actions: write   # the watcher starts the next one
+  actions: write   # the watcher starts the next one, and the conditions jobs (scripts/ci/clock.mjs)
 
 concurrency:
   # One watcher at a time; a test notification and a pull request's dry run don't wait for it.
@@ -42,6 +43,7 @@ jobs:
       - name: Check for new crashes and errors
         timeout-minutes: 350
         env:
+          GH_TOKEN: ${{ github.token }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
           APNS_KEY_P8: ${{ secrets.APNS_KEY_P8 }}
@@ -55,10 +57,12 @@ jobs:
             node scripts/admin-push.mjs "Trail Finder: test alert" "Crash and error alerts reach this phone. Nothing is wrong." "https://trailfinderapp.ca/usage.html" tf-alert-test
             exit 0
           fi
+          [ -n "$WATCH" ] || node scripts/ci/clock.mjs --test   # a pull request: its own checks, then a dry look below
           end=$(( $(date +%s) + 340 * 60 ))
           while :; do
             git pull -q --ff-only 2>/dev/null || true   # a change merged while watching is used from the next check
             node scripts/app-alert.mjs || echo "::warning::The crash and error alert stopped early; the next check tries again."
+            timeout 4m node scripts/ci/clock.mjs || echo "::warning::The data clock stopped early; the next check tries again."
             [ -n "$WATCH" ] && [ $(date +%s) -lt $end ] || break
             sleep 300
           done

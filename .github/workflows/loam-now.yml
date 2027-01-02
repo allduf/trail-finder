@@ -5,6 +5,7 @@ name: Loam readings ready made
 # colours show at once instead of asking for hundreds of spots on the phone (Fable MTB review upgrade, 2026-12-04).
 # About 1,400 cells a run, 4 runs a day: well inside Open-Meteo's free daily limit. On a pull request that changes the
 # script it only does a test run, without saving anything.
+# On time thanks to scripts/ci/clock.mjs, which starts this at the times below when GitHub doesn't.
 on:
   schedule:
     - cron: "17 */6 * * *"   # 00:17, 06:17, 12:17, 18:17 UTC

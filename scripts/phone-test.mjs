@@ -4808,6 +4808,9 @@ async function sportRun(sport, dev) {
       const pg = await p.ctx.newPage();
       await pg.addInitScript(() => { localStorage.setItem("tf:lang", "fr"); localStorage.setItem("tf:sport", JSON.stringify("ski")); });
       await pg.route(/\/data\/avalanche\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(avy) }));
+      // No riders' reports: their titles are shown in the rider's own words (PR 1622's phone test, 2027-01-02: a real report 6 km
+      // away was called "Storm Slab Avalanche on...", and every pull request would have failed while it was in the list).
+      await pg.route(/\/data\/avalanche-reports\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ builtAt: new Date().toISOString(), days: 14, reports: [] }) }));
       await pg.route(/api\.avalanche\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "[]" }));
       let r = null;
       try {
@@ -10494,8 +10497,8 @@ async function huntTripFrenchCheck() {
     w.window = w;
     try { vm.runInNewContext(src, w); } catch {}   // the page parts need a real page; the words are set up before them
     const T = w.tfLang, bad = [];
-    const NOTE = "Wind and weather at camp: a weather model's estimate (Open-Meteo, the middle of three models), up to about two weeks ahead. Wind turns with the hills and the hour. Legal light: the usual hours, 30 min before sunrise to 30 min after sunset; some provinces and hunts differ, the regulations decide. ";
-    const NOTE_FR = "Vent et météo au camp : une estimation d'un modèle météo (Open-Meteo, le milieu de trois modèles), jusqu'à environ deux semaines à l'avance. Le vent tourne avec les collines et l'heure. Heures légales de chasse : les heures habituelles, 30 min avant le lever du soleil à 30 min après le coucher; certaines provinces et chasses diffèrent, la réglementation décide. ";
+    const NOTE = "Wind and weather at camp: a weather model's estimate (Open-Meteo, the middle of up to three models), up to about two weeks ahead. Wind turns with the hills and the hour. Legal light: the usual hours, 30 min before sunrise to 30 min after sunset; some provinces and hunts differ, the regulations decide. ";
+    const NOTE_FR = "Vent et météo au camp : une estimation d'un modèle météo (Open-Meteo, le milieu de trois modèles au plus), jusqu'à environ deux semaines à l'avance. Le vent tourne avec les collines et l'heure. Heures légales de chasse : les heures habituelles, 30 min avant le lever du soleil à 30 min après le coucher; certaines provinces et chasses diffèrent, la réglementation décide. ";
     for (const [en, fr] of [
       ["Wind mostly from ", "Vent surtout du "],
       ["14 km/h, gusts 45: your scent drifts NW", "14 km/h, rafales 45 : votre odeur dérive vers le NO"],
@@ -12557,12 +12560,14 @@ async function ageHuntCheck() {
   const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
   const fileAt = Date.now() - 3 * 3600e3, built = new Date(Date.now() - 2 * 3600e3).toISOString().slice(0, 19) + "Z";
   // M4: a ready-made loam file 3 hours old, for a square nothing else reads (Open-Meteo is cut off here, so it stays).
-  const K = "50.66,-122.42";
+  const K = "50.66,-122.42", keptAt = new Date(Date.now() - 26 * 3600e3).toISOString().slice(0, 19) + "Z";
   {
     const day = new Date().toISOString().slice(0, 10);
     await page.route("**/data/loam-now.json", (r) => json(r, { v: 1, at: new Date(fileAt).toISOString(), cells: { [K]: [day, `${day}T08:00`, [0.26, 0.0, 2, 1], []] } }));
     // M5: a wildfire at Whistler on BC Wildfire Service's list, read by the nightly build 2 hours ago.
-    await page.route("**/data/fires.json", (r) => json(r, { v: 1, builtAt: built, fires: [{ n: "V10000", name: "Test fire", st: "Out of Control", ha: 5, d: "2026-07-01", lat: 50.12, lon: -122.95 }], perims: [], restr: [], evac: [] }));
+    await page.route("**/data/fires.json", (r) => json(r, { v: 1, builtAt: built, fires: [{ n: "V10000", name: "Test fire", st: "Out of Control", ha: 5, d: "2026-07-01", lat: 50.12, lon: -122.95 }], perims: [], restr: [],
+      // An order kept from a day before, as its source did not answer since (at: when it was read); far from Whistler.
+      evac: [{ at: keptAt, kind: "order", st: "Order", n: "Kept order", who: "Test district", d: "2026-07-01", g: [[53.0, -121.1, 53.0, -120.9, 53.2, -120.9, 53.2, -121.1, 53.0, -121.1]] }] }));
     await page.route("**/data/fires-ca.json", (r) => r.fulfill({ status: 404, body: "" }));
   }
   await step(p, "mtbhunt", "MTB ages: open", async () => {
@@ -12618,6 +12623,23 @@ async function ageHuntCheck() {
     if (!/loam as of /.test(r.loam)) throw new Error(`the area's loam line doesn't say how old it is: "${r.loam.slice(0, 120)}"`);
   }, 0);
   await page.keyboard.press("Escape").catch(() => {});
+  // Late data jobs (2027-01-02): a wildfire area or order kept because its source didn't answer said nothing of its age.
+  await step(p, "mtbhunt", "MTB ages: a fire order kept from an earlier read says when it was read", async () => {
+    const r = await page.evaluate(async (keptAt) => {
+      const map = window.tfLeaflet, b = document.getElementById("firesBtn"), was = { c: map.getCenter(), z: map.getZoom() };
+      if (b.getAttribute("aria-pressed") !== "true") b.click();
+      map.setView([53.1, -121], 11, { animate: false });
+      let text = "";
+      for (let i = 0; i < 40 && !/Kept order/.test(text); i++) {
+        window.tfRoadAt(L.latLng(53.1, -121));
+        await new Promise((ok) => setTimeout(ok, 250));
+        text = [...document.querySelectorAll(".leaflet-popup")].map((x) => x.textContent).join(" ");
+      }
+      map.closePopup(); b.click(); map.setView(was.c, was.z, { animate: false });
+      return { text, want: `as of ${window.tfAsOf(Date.parse(keptAt))}` };
+    }, keptAt);
+    if (!r.text.includes(r.want)) throw new Error(`the order's card reads "${r.text.slice(0, 160)}", without "${r.want}"`);
+  }, 0);
   // M8: tapping a second area while the first is still building showed the first area's loops.
   await step(p, "mtbhunt", "MTB ages: the loops box shows the area tapped last", async () => {
     const r = await page.evaluate(async () => {
@@ -13197,6 +13219,18 @@ async function advHunt4Check() {
     if (!/Not fully checked/.test(r.text)) throw new Error("the card doesn't say it wasn't fully checked");
     if (!/No closures/.test(r.okText)) throw new Error("a full check no longer says none were mapped (the check above can't tell)");
   }, 300);
+  // Late data jobs (2027-01-02): a fire order kept from an earlier read sat above "Checked" with today's time.
+  await step(p, "advhunt", "Adventure moto: a fire order kept from an earlier read says when it was read", async () => {
+    const r = await page.evaluate(() => {
+      const at = new Date(Date.now() - 26 * 3600e3).toISOString(), h = document.createElement("div");
+      h.innerHTML = window.tfMoto.closuresTest({ items: [{ type: "fire", stop: true, label: "Evacuation order (leave now): Kept order", at, a: 0, b: 1 }], failed: [], old511: 0, missed511: [], at: Date.now() });
+      const gap = document.createElement("div");
+      gap.innerHTML = window.tfMoto.closuresTest({ items: [], failed: [], fireGap: true, old511: 0, missed511: [], at: Date.now() });
+      return { text: h.textContent, gap: gap.textContent, want: `as of ${window.tfAsOf(Date.parse(at))}` };
+    });
+    if (/No (other )?closures/.test(r.gap) || !/one of the wildfire lists .* couldn't be read/.test(r.gap)) throw new Error(`with a fire list not read for a week the card reads "${r.gap.slice(0, 160)}"`);
+    if (!r.text.includes(r.want)) throw new Error(`the route card reads "${r.text.slice(0, 160)}", without "${r.want}"`);
+  }, 0);
   await step(p, "advhunt", "Adventure moto: a New route after leaving the route is checked for closures", async () => {
     const src = await page.evaluate(() => fetch("moto.js", { cache: "no-store" }).then((r) => r.text()));
     // (trimmed or not: the old early return on a new line from the surfaces read)
@@ -13303,6 +13337,9 @@ for (const dev of DEVICES) {
     // Fishing bug hunt, pass 2 (2026-12-25): its steps live in scripts/fish2/check.mjs.
     await import("./fish2/check.mjs").then((m) => m.fishHunt2Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
       .catch((e) => results.push({ sport: "fish", step: "Fishing bug hunt 2", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Closed places lead with the rule, conditions with their source and age (Friday tests 2027-01-01): scripts/closed-age/check.mjs.
+    await import("./closed-age/check.mjs").then((m) => m.closedAgeCheck({ phone, step, SITE, wait, SPORTS }))
+      .catch((e) => results.push({ sport: "cards", step: "Closed places and data age", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await advHunt4Check().catch((e) => results.push({ sport: "advhunt", step: "Adventure moto bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Hiking and Hunting bug hunt (2026-12-18): its steps live in scripts/hikehunt6/check.mjs.
     await import("./hikehunt6/check.mjs").then((m) => m.hikeHunt6Check({ phone, step, SITE, wait, SPORTS }))
@@ -13329,9 +13366,9 @@ for (const dev of DEVICES) {
     // Deep phone test, round 7 (2027-01-01): its steps live in scripts/phone7/check.mjs.
     await import("./phone7/check.mjs").then((m) => m.phone7Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 7", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
-    // Closed places lead with the rule, conditions with their source and age (Friday tests 2027-01-01): scripts/closed-age/check.mjs.
-    await import("./closed-age/check.mjs").then((m) => m.closedAgeCheck({ phone, step, SITE, wait, SPORTS }))
-      .catch((e) => results.push({ sport: "cards", step: "Closed places and data age", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Alarms and emergency test (2027-01-02): trip plans, reminders, the check-in alarm, live location: scripts/alarms/check.mjs.
+    await import("./alarms/check.mjs").then((m) => m.alarmsCheck({ phone, step, SITE, wait, SPORTS, PHONE }))
+      .catch((e) => results.push({ sport: "cards", step: "Alarms and emergency", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // A new person's first look (alex 2026-12-28): scripts/first-look/check.mjs.
     await import("./first-look/check.mjs").then((m) => m.firstLookCheck({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "First look", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -13349,6 +13386,9 @@ for (const dev of DEVICES) {
     // Adventure moto bug hunt, pass 5 (2026-12-25): its steps live in scripts/adv5/check.mjs.
     await import("./adv5/check.mjs").then((m) => m.adv5Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "advhunt5", step: "Adventure moto bug hunt 5", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // Live location: Stop sharing stays stopped on a weak signal (2027-01-02): scripts/live-stop/check.mjs.
+    await import("./live-stop/check.mjs").then((m) => m.liveStopCheck({ phone, step, SITE, wait, PHONE }))
+      .catch((e) => results.push({ sport: "cards", step: "Live location: Stop sharing", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // Feature review of the shared features (2026-12-25): its steps live in scripts/review1225/check.mjs.
     await import("./review1225/check.mjs").then((m) => m.review1225Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "review", step: "Feature review", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
