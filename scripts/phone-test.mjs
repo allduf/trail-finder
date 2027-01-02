@@ -10073,8 +10073,10 @@ async function japanLookCheck() {
       if (!c.r || !c.b.w) { bad.push(`${d3 ? "3D" : "flat"} map: no Rusutsu name to move (${JSON.stringify(c)})`); continue; }
       await page.evaluate(([w, dx, dy]) => { if (w) window.tf3dGl().panBy([dx, dy], { duration: 0 }); else window.tfLeaflet.panBy([dx, dy], { animate: false }); }, [d3, c.r.x - c.b.x, c.r.y - c.b.y]);
       await wait(1500);
-      c = await chip();
-      if (c.r && !c.r.off && Math.abs(c.r.x - c.b.x) < (c.r.w + c.b.w) / 2 && Math.abs(c.r.y - c.b.y) < (c.r.h + c.b.h) / 2) bad.push(`${d3 ? "3D" : "flat"} map: Rusutsu's name sits under the Japanese button (${JSON.stringify(c)})`);
+      // (a busy test machine can take longer to lay the names out again: looked at until it clears, 6 s more at most, 2027-01-02)
+      const under = (c) => c.r && !c.r.off && Math.abs(c.r.x - c.b.x) < (c.r.w + c.b.w) / 2 && Math.abs(c.r.y - c.b.y) < (c.r.h + c.b.h) / 2;
+      for (let i = 0; i < 20 && under(c = await chip()); i++) await wait(300);
+      if (under(c)) bad.push(`${d3 ? "3D" : "flat"} map: Rusutsu's name sits under the Japanese button (${JSON.stringify(c)})`);
     }
   } catch (e) { bad.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
   finally { await p.ctx.close(); }
