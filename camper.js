@@ -212,7 +212,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     show(`<h2>${esc(c.n || "Road")}${c.ref && c.ref !== c.n ? ` (${esc(c.ref)})` : ""}</h2>
       <div class="cv-sub" style="--c:#e03131"><i></i>Closed in winter</div>
       <p>Mapped as closed to cars in winter.</p>
-      ${c.why ? `<p class="cv-small">As mapped: ${esc(c.why)}</p>` : ""}
+      ${c.why && !/[@;]|^(yes|no|winter)$/i.test(c.why) ? `<p class="cv-small">As mapped: ${esc(c.why)}</p>` : ""}
       <p class="cv-small">From OpenStreetMap. Not every winter closure is mapped: mountain passes like this are often shut from about November to late April or May. Today's closures: the road authority, JARTIC (jartic.or.jp) or, in Hokkaido, Hokkaido's road information (info-road.hdb.hkd.mlit.go.jp).</p>
       <div data-jp-town></div>`);
     if (at) townWarn(at.lat, at.lng);
