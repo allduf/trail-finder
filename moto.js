@@ -3642,7 +3642,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // alarm listens by itself while the page is on screen (sideFix), and sets no notification on the phone: with the phone
   // locked nothing would move it forward, and it would show on a moving rider (Fable's look, 2027-01-02).
   let fed = false;
-  function rideFix(p, acc) { fed = true; if (sideWatch != null) sideFix(); if (!isMoto()) noteMove(p, acc); }
+  // t, more: a fix the page slept through, with newer ones behind it: counted at its own time, not now.
+  function rideFix(p, acc, t, more) { fed = true; if (sideWatch != null) sideFix(); if (!isMoto()) noteMove(p, acc, more ? t : 0); }
   let NAtest = null, naOff = false;   // the phone test's stand-in; the engine said it isn't recording: the page's own way
   const naOf = () => (naOff ? null : NAtest || NA0);
   let naSeq = 0;
