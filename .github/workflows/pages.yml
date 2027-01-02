@@ -6,7 +6,8 @@ name: Publish website
 # history, so the repository doesn't grow each time they're rebuilt). The 3D map's Winter photos (winter-photos
 # branch, ~590 MB) are their own site since 2026-10-26: allduf/trail-finder-winter publishes them at
 # allduf.github.io/trail-finder-winter/, so this site stays well under GitHub Pages' 1 GB.
-# Runs after every push to main and after every data job (their saves don't start workflows by themselves).
+# Runs after every push to main and after every data job (their saves don't start workflows by themselves); the jobs
+# scripts/ci/clock.mjs starts (wildfires, closures, Rogers Pass, loam, all trails) start this one themselves.
 # Since 2026-11-07 (GitHub suspension) the site is hosted on Cloudflare Pages (project "trailfinderapp", free, no size
 # limit) and trailfinderapp.ca's DNS is on Cloudflare: this job publishes there with wrangler. Needs the repository secret
 # CLOUDFLARE_API_TOKEN (Cloudflare Pages: Edit). Only changed files are uploaded. Winter photos are on 18 Cloudflare
@@ -15,8 +16,8 @@ on:
   push:
     branches: [main]
   workflow_run:
-    workflows: ["Canada trail data", "Nightly trail data", "All trails data", "Trailheads and parking data", "Forest roads data",
-      "Wildfires data", "Winter data", "Weekly alpine rideable trails", "Weekly ski heatmap", "Weekly possible unmapped trails", "People count",
+    workflows: ["Canada trail data", "Nightly trail data", "Trailheads and parking data", "Forest roads data",
+      "Winter data", "Weekly alpine rideable trails", "Weekly ski heatmap", "Weekly possible unmapped trails", "People count",
       "Hunting data", "Trail data audit", "Japan ski data", "Weekly hiking trails"]
     types: [completed]
   workflow_dispatch:

@@ -244,7 +244,7 @@
       // A band on the way with no rating that day (Early season, No rating): named with Avalanche Canada's word for it,
       // [band, word], and no Avaluator light (it needs the danger all the way).
       // until: when that bulletin runs out, so a saved copy shown later (no signal) drops its rating and light then.
-      if (dg && dg.r) { row.r = dg.r; row.band = dg.band; if (!S.example() && dg.area && dg.area.forecast && dg.area.forecast.validUntil) row.until = dg.area.forecast.validUntil; if (gaps.length) row.gaps = gaps.map((b) => [b, S.noWord ? S.noWord(dg.d, b) : "No rating"]); else if (cls) { const cd = T.chartDanger ? T.chartDanger(dg, cls) : dg; row.l = T.light(cd.r, cls); if (cd.lifted) { row.lr = cd.r; row.lband = cd.band; } } }
+      if (dg && dg.r) { row.r = dg.r; row.band = dg.band; if (!S.example() && dg.area && dg.area.forecast && dg.area.forecast.validUntil) row.until = dg.area.forecast.validUntil; if (gaps.length) row.gaps = gaps.map((b) => [b, S.noWord ? S.noWord(dg.d, b) : "No rating"]); else if (cls && !(T.ratingOnly && T.ratingOnly(dg.area && dg.area.forecast))) { const cd = T.chartDanger ? T.chartDanger(dg, cls) : dg; row.l = T.light(cd.r, cls); if (cd.lifted) { row.lr = cd.r; row.lband = cd.band; } } }
       else row.avNone = dg ? dg.none || (gaps.length && S.noWords ? S.noWords(dg.d, gaps).toLowerCase() : "no rating") : "no forecast here today";
       return row;
     });
@@ -256,7 +256,7 @@
     // the note under the days still names them offline (no "today", so a saved copy names weekdays, never "Today").
     const c = w.check, dates = new Set(rows.map((r) => r.date));
     const check = c ? { ...c, today: "", splits: (c.splits || []).filter((x) => dates.has(x.date)) } : null;
-    return { snap: { at: Date.now(), rows, before, end, ele: Math.round(ele || w.elevation || 0), example: S.example(), check } };
+    return { snap: { at: Date.now(), rows, before, end, tz: w.timezone, ele: Math.round(ele || w.elevation || 0), example: S.example(), check } };
   }
   // A time on the page, in the page's language (trip-core.js when() stays English: it also goes into texts shared out).
   const dayL = (date) => new Date(date + "T12:00").toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { weekday: "short", month: "short", day: "numeric" });   // dayWord in the page's language
@@ -268,7 +268,7 @@
     const rows = v.rows.map((r) => {
       // A saved rating past its bulletin's end (alex 2026-11-21: an expired forecast shows no colour or light).
       if (r.r && r.until && Date.parse(r.until) < Date.now()) r = { ...r, r: 0, l: null, lr: 0, exp: new Date(r.until).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) };
-      const DG = r.r ? S.DANGER[r.r] : null, L1 = r.l != null ? T.LIGHTS[r.l] : null;
+      const DG = r.r ? S.DANGER[r.r] : null, L1 = r.l != null && !jpHut(t) ? T.LIGHTS[r.l] : null;
       const bandN = (k) => (S.BANDS.find((b) => b[0] === k) || ["", ""])[1], band = r.band === "btl" ? "below treeline" : r.band ? `in the ${bandN(r.band).toLowerCase()}` : "";
       const gap = (r.gaps || []).filter(Array.isArray).map(([k, w]) => ` · <span>${esc(bandN(k))}</span>: <span>${esc(w)}</span>`).join("");
       const av = DG ? `<span><b style="color:${DG.color === "#fff300" ? "#b08800" : DG.color}">⚠ ${esc(window.tfLang && window.tfLang.lang === "fr" ? ["Aucun indice", "Faible", "Modéré", "Considérable", "Élevé", "Extrême"][r.r] : DG.label.replace(/^\d /, ""))}</b> <span>${band}</span>${!t.way && band ? ` <span>(the cabin's height ± 300 m, an estimate: no way in yet)</span>` : ""}${gap}${L1 ? ` · <span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span>${r.lr && S.DANGER[r.lr] ? `<br><small class="sk-note"><span>The trip planner light uses the day's highest rating, as Avalanche Canada's trip planner does on challenging and complex terrain:</span> <span>${esc(window.tfLang && window.tfLang.lang === "fr" ? ["Aucun indice", "Faible", "Modéré", "Considérable", "Élevé", "Extrême"][r.lr] : S.DANGER[r.lr].label.replace(/^\d /, ""))} ${r.lband === "btl" ? "below treeline" : `in the ${esc(bandN(r.lband).toLowerCase())}`}</span></small>` : ""}` : ""}</span>`
@@ -283,7 +283,7 @@
     const far = v.rows.some((r) => r.code == null && r.date > v.end);
     return `${b ? `<p class="sk-note">Before you go in (${b.n} days): ${b.snow >= 0.5 ? `<b>${Math.round(b.snow)} cm of new snow</b>` : "no new snow"}, wind up to ${Math.round(b.wind)} km/h.</p>` : ""}
       <ul class="tp-days">${rows}</ul>
-      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(whenL(v.at))}</b> <span>(no signal now).</span> ` : v.at ? `<span>${`Checked ${esc(whenL(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "")}.</span> ` : ""}<span>Weather forecast at the cabin (${fmtM(v.ele)})${far ? `, about a week ahead: come back from ${esc(dayL(addDays(t.date, -7)))} for the first day` : ""}${v.check && window.tfWx && window.tfWx.noteHtml ? "" : " (Open-Meteo, an estimate)"}.</span> <span>Avalanche danger on the way in, from ${jpHut(t) ? "the Japan Avalanche Network" : "Avalanche Canada"}${v.example ? " (example forecast)" : ""}${t.way ? `, with the Avaluator light for its terrain${v.rows.some((r) => r.gaps) ? " on days every band on the way is rated" : ""}` : ""}.</span> <span>Check ${jpHut(t) ? "nadare.jp" : "avalanche.ca"} the morning you go.</span></p>${v.check && window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml({ check: v.check }, { cls: "sk-note" }) : ""}`;
+      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(whenL(v.at))}</b> <span>(no signal now).</span> ` : v.at ? `<span>${`Checked ${esc(whenL(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "")}.</span> ` : ""}<span>Weather forecast at the cabin (${fmtM(v.ele)})${far ? `, about a week ahead: come back from ${esc(dayL(addDays(t.date, -7)))} for the first day` : ""}${v.check && window.tfWx && window.tfWx.noteHtml ? "" : " (Open-Meteo, an estimate)"}.</span> <span>Avalanche danger on the way in, from ${jpHut(t) ? "the Japan Avalanche Network" : "Avalanche Canada"}${v.example ? " (example forecast)" : ""}${t.way && !jpHut(t) ? `, with the Avaluator light for its terrain${v.rows.some((r) => r.gaps) ? " on days every band on the way is rated" : ""}` : ""}.</span> <span>Check ${jpHut(t) ? "nadare.jp" : "avalanche.ca"} the morning you go.</span></p>${v.check && window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml({ check: v.check }, { cls: "sk-note" }) : ""}`;
   }
 
   // ---------- day tours from the cabin ----------
@@ -305,7 +305,7 @@
     if (!l) return `${lead}<p class="tp-wait">Looking for tours near the cabin…</p>`;
     if (!l.length) return `${lead}<p class="sk-note">No mapped tours start near the cabin. Tap the slopes around it on the map for their angle and avalanche terrain, or draw one with Plan a tour.</p>`;
     const pick = E.linesOf(t).map((x) => x.rid);
-    return `${lead}<ul class="tp-list tp-tours">${l.map((x) => `<li><button type="button" data-tour="${esc(x.id)}"><span>${esc(x.name)} <small>${esc(x.label)} · ${x.km.toFixed(1)} km${x.d >= 150 ? ` · starts ${(x.d / 1000).toFixed(1)} km away` : " · from the door"}</small>${x.pill ? `<br>${x.pill}` : ""}</span></button><button type="button" class="tp-star" data-star="${esc(x.id)}" aria-pressed="${pick.includes(x.id)}" aria-label="Plan to do ${esc(x.name)}">${pick.includes(x.id) ? "★" : "☆"}</button></li>`).join("")}</ul>
+    return `${lead}<ul class="tp-list tp-tours">${l.map((x) => `<li><button type="button" data-tour="${esc(x.id)}"><span>${esc(x.name)} <small>${esc(x.label)} · ${x.km.toFixed(1)} km${x.d >= 150 ? ` · starts ${(x.d / 1000).toFixed(1)} km away` : " · from the door"}</small>${x.pill && !(jpHut(t) && /sk-light/.test(x.pill)) ? `<br>${x.pill}` : ""}</span></button><button type="button" class="tp-star" data-star="${esc(x.id)}" aria-pressed="${pick.includes(x.id)}" aria-label="Plan to do ${esc(x.name)}">${pick.includes(x.id) ? "★" : "☆"}</button></li>`).join("")}</ul>
       <p class="sk-note">Tap one for its slopes and today's avalanche check. ★ the ones you plan to do: they go in your lines for this trip and in your trip plan.</p>`;
   }
   // A mapped tour near the cabin, all its same-name pieces (the way the tours list shows it).
@@ -441,12 +441,12 @@
       ...(t.hut ? [`Cabin: ${t.hut.name || hutName(t)}, ${ll(t.hut.lat, t.hut.lon)} https://www.google.com/maps?q=${t.hut.lat.toFixed(5)},${t.hut.lon.toFixed(5)}`] : []),
       `Going in: ${dayWord(t.date)}${w ? `, ${w.from.replace(/^Park /, "parking ")} (${ll(w.line[0][0], w.line[0][1])}), ${w.km.toFixed(1)} km and ${fmtM(w.up)} up, about ${fmtH(w.hIn)}` : ""}`,
       ...(w && w.names && w.names.length ? [`Way in: via ${w.names.join(", ")}`] : []),
-      `Nights: ${t.nights}. Back at the car by ${when(pl.out)}`,
+      `Nights: ${t.nights}. Back at the car by ${pl.outW || when(pl.out)}`,
       ...(tours.length ? [`Lines we may ski: ${tours.join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}${w ? " at the parking above" : ""}`] : []),
       `Gear: avalanche beacons, shovels, probes, first aid${hasSat ? ", satellite messenger" : ""}, ${t.nights + 1} days of food + a spare day`,
-      ``, sosJp(t) ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a backcountry ski trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
-        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a backcountry ski trip. They call Search and Rescue. Read them this plan.`,
+      ``, sosJp(t) ? `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a backcountry ski trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
+        : `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a backcountry ski trip. They call Search and Rescue. Read them this plan.`,
       ...(t.hut && t.hut.tags.operator ? [`The cabin is run by ${t.hut.tags.operator}${t.hut.tags.website ? ` (${t.hut.tags.website})` : ""}.`] : []),
     ].join("\n");
   }
@@ -467,7 +467,7 @@
     if (g.drinking_water) out.push(`<span>💧 ${g.drinking_water === "no" ? "No water: melt snow" : esc(g.drinking_water === "yes" ? "Water" : g.drinking_water)}</span>`);
     if (g.toilets) out.push(`<span>${g.toilets === "no" ? "No outhouse" : "🚻 Outhouse"}</span>`);
     return `${out.length ? `<div class="tp-facts">${out.join("")}</div>` : ""}
-      ${g.operator ? `<p class="sk-note">Run by ${esc(g.operator)}${book || /^(required|only|yes)$/.test(g.reservation || "") ? "" : ". Check with them before you go: some cabins need booking or a permit."}</p>` : !out.length ? `<p class="sk-note">${esc(S.HUT_ABOUT[t.hut.kind] || S.HUT_ABOUT.basic_hut)} Check who runs it and if it needs booking before you go.</p>` : ""}
+      ${g.operator ? `<p class="sk-note">Run by ${esc(g.operator)}${book || /^(required|only|yes)$/.test(g.reservation || "") ? "" : ". Check with them before you go: some cabins need booking or a permit."}</p>` : !out.length ? `<p class="sk-note">${esc(S.HUT_ABOUT[t.hut.kind] || S.HUT_ABOUT.basic_hut)} <span>Check who runs it and if it needs booking before you go.</span></p>` : ""}
       ${g.description ? `<p class="sk-note">${esc(g.description)}</p>` : ""}`;
   }
   // The hut's closure notice (data/huts.json "winter:closure", with "winter:closure:website" for the notices) at the
