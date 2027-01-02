@@ -13223,7 +13223,7 @@ async function advHunt4Check() {
       gap.innerHTML = window.tfMoto.closuresTest({ items: [], failed: [], fireGap: true, old511: 0, missed511: [], at: Date.now() });
       return { text: h.textContent, gap: gap.textContent, want: `as of ${window.tfAsOf(Date.parse(at))}` };
     });
-    if (/No (other )?closures/.test(r.gap) || !/a wildfire list for this route couldn't be read/.test(r.gap)) throw new Error(`with a fire list not read for a week the card reads "${r.gap.slice(0, 160)}"`);
+    if (/No (other )?closures/.test(r.gap) || !/one of the wildfire lists .* couldn't be read/.test(r.gap)) throw new Error(`with a fire list not read for a week the card reads "${r.gap.slice(0, 160)}"`);
     if (!r.text.includes(r.want)) throw new Error(`the route card reads "${r.text.slice(0, 160)}", without "${r.want}"`);
   }, 0);
   await step(p, "advhunt", "Adventure moto: a New route after leaving the route is checked for closures", async () => {
