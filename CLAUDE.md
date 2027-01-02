@@ -267,11 +267,11 @@ A command that deletes files or throws changes away can stop and wait until alex
   with the mouse, then speed and memory against main (`scripts/speed-check.mjs`: opening, 3D turning, Skiing 3D
   memory; alex 2026-12-01). The website test ("computer (website, ...)") and the speed check
   ("computer (speed, ...)") run side by side, and "computer" passes only when both did (alex 2026-12-10: faster checks).
-- The long tests run in parts, each on its own machine (alex 2026-12-30: about 20 min instead of an hour): "phone (1 of 4)"
+- The long tests run in parts, each on its own machine (alex 2026-12-30: about 12 min instead of an hour): "phone (1 of 8)"
   and so on, and "phone" passes only when every part did. `scripts/ci/parts.mjs` says what runs where. A new check goes
   inside one of the `mine("...")` groups at the end of `phone-test.mjs`; a new group needs no entry (it runs in part 1).
-  "switch" runs in two parts side by side the same way. While another change has its
-  turn in the merge line, all the ones that don't (unless `urgent`) share one queue of 12 machines (job "room"): theirs can take
+  "switch" runs in four parts side by side the same way. While another change has its
+  turn in the merge line, all the ones that don't (unless `urgent`) share one queue of 10 machines (job "room"): theirs can take
   hours, and are run again on their turn. So don't wait for them to get in line, and don't push small extras once in line. Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
 - Every new test is quick or split (alex 2026-12-30: "Every new test that we're gonna build in the future will need to be
