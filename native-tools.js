@@ -208,6 +208,7 @@
   // recorded track is sent at most every 3 s.
   setInterval(() => {
     if (!N.isOpen() || (N.draws && !N.draws("tools"))) { lastSig = null; return; }
+    if (N.shownNow && !N.shownNow()) return;   // still opening: what it opened with is all it can take
     const was = ver, st = state();
     const geoNew = lastSig === null || (sig() !== lastSig && (geo.length < 100000 || Date.now() - sentAt > 3000));
     if (geoNew) { lastSig = null; refreshGeo(); }

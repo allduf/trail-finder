@@ -2054,6 +2054,12 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
     const b = map.getBounds().pad(pad || 0), s = (window.tf3dSeen && window.tf3dSeen()) || (window.tfNativeSeen && window.tfNativeSeen());
     return s ? { contains: (pt) => b.contains(pt) || s.contains(pt) } : b;
   };
+  // The same as one box, for areas and lines (is any of it in view?). A no-fishing area at the top of a tilted 3D map went
+  // missing each time the map stopped: it was outside the flat map's box (alex's recording, 2027-01-01 10:11 PM).
+  window.tfSeenBox = (pad) => {
+    const b = map.getBounds().pad(pad || 0), s = (window.tf3dSeen && window.tf3dSeen()) || (window.tfNativeSeen && window.tfNativeSeen());
+    return s ? L.latLngBounds(b.getSouthWest(), b.getNorthEast()).extend(s.bounds) : b;
+  };
   // A tap or click on the map itself (2D or 3D), not on its buttons: My location and Ride mode stop following you.
   window.tfOnMapTap = (el, fn) => el.addEventListener("click", (e) => {
     if (!e.target.closest(".leaflet-control, .leaflet-popup, .maplibregl-ctrl, .maplibregl-popup")) fn(e);
@@ -2175,6 +2181,10 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
   // riders know (go-public checklist item 29). Search and lists still look in the whole region.
   if (store.get("zone", null) == null && state.zone === "all") map.fitBounds(boundsOf(ZONES.filter((z) => ["van", "sqm", "wh"].includes(z.id))));
   else map.fitBounds(zoneBounds(state.zone));
+  // It opens where the last first fix was (openHere below; about 100 m, kept on this device only), so the map isn't drawn
+  // once for the whole region and again at the rider a second later (Skiing in Low Power Mode, 2027-01-01).
+  const HERE = "tf:openAt";
+  try { const w = JSON.parse(localStorage.getItem(HERE) || "null"); if (w && store.get("track", true) && Math.abs(w[0]) <= 85 && Math.abs(w[1]) <= 180) map.setView([w[0], w[1]], 12, { animate: false }); } catch {}
   const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
   // Esri satellite photos through alex's ArcGIS Location Platform key (go-public checklist item 9, alex 2026-11-04): a
   // public-app key that only works from allduf.github.io and the iPhone app (capacitor://localhost), basemaps only, free
@@ -7188,7 +7198,14 @@ out body;`;
   // centres the map on the rider once, unless they've already started moving the map or using the panel.
   let touched = false;
   ["pointerdown", "wheel", "keydown"].forEach((ev) => document.addEventListener(ev, () => { touched = true; }, { capture: true, once: true }));
-  const openHere = (ll) => { if (!touched && !state.selected && !(window.tfRideShow && window.tfRideShow.active && window.tfRideShow.active())) map.setView(ll, Math.max(map.getZoom(), 12)); };
+  const openHere = (ll) => {
+    const p = L.latLng(ll);
+    try { localStorage.setItem(HERE, JSON.stringify([+p.lat.toFixed(3), +p.lng.toFixed(3)])); } catch {}
+    if (touched || state.selected || (window.tfRideShow && window.tfRideShow.active && window.tfRideShow.active())) return;
+    // (there already, within a few pixels: no second drawing of the whole map)
+    if (map.getZoom() >= 12 && map.latLngToContainerPoint(p).distanceTo(map.getSize().divideBy(2)) < 12) return;
+    map.setView(p, Math.max(map.getZoom(), 12));
+  };
   // A brand-new device asks in the welcome's step 2 instead (welcome.js), not the moment the app opens.
   if (navigator.geolocation && store.get("track", true) && !(window.tfWelcome && window.tfWelcome.pending)) {
     const auto = () => startTracking(openHere);

@@ -156,6 +156,28 @@
     setTimeout(done, 0);
   }
 
+  const lookOf = (el) => {
+    const seen = looks.get(el), html = document.body.className + el.className + el.innerHTML;   // body: a focused route shrinks chips
+    if (seen && seen.html === html) return seen.lk;
+    let lk = null;
+    try { lk = look(el); } catch {}
+    looks.set(el, { html, lk });
+    return lk;
+  };
+  // A count pin takes the place of the pins it holds: they go in the same send as its picture, drawn first (a moment, 1.5 s at
+  // most). Sent before it, they vanished and "99+" came half a second later (alex's recording, 2027-01-01 10:08 PM).
+  const countsReady = () => {
+    let ok = true;
+    const near = window.tfSeen ? window.tfSeen(2) : map.getBounds().pad(2);   // as pins()
+    map.eachLayer((l) => {
+      if (!l.options || !l.options.tfGroup || !l._icon || l.options.opacity === 0 || !near.contains(l.getLatLng())) return;
+      const lk = lookOf(l._icon);
+      if (!lk) return;
+      if (!pics.has(lk.key)) { try { draw(lk); } catch { pics.set(lk.key, null); } }
+      if (pics.get(lk.key) === "") ok = false;
+    });
+    return ok;
+  };
   let groupsSent = [];   // the count pins sent last: { at, gb (their pins' box) }
   let hits = [];   // the pins sent last, by number
   const paneHidden = new Map();
@@ -244,10 +266,7 @@
         }
         if (w.lb) { props.t = 1; props.lb = w.lb; props.tc = w.tc; props.ts = 11; props.r = -w.r; }
       } else if (el && k !== "search") {
-        let lk = null;
-        const seen = looks.get(el), html = document.body.className + el.className + el.innerHTML;   // body: a focused route shrinks chips
-        if (seen && seen.html === html) lk = seen.lk;
-        else { try { lk = look(el); } catch {} looks.set(el, { html, lk }); }
+        let lk = lookOf(el);
         // A pin the flat map fades (Adventure moto's older rider road reports) is faded in its picture too.
         const fade = o.opacity > 0 && o.opacity < 1 ? Math.max(0.1, Math.round(o.opacity * 10) / 10) : 1;
         if (lk && fade < 1) lk = { ...lk, alpha: fade, key: lk.key + ":" + fade };
@@ -366,6 +385,7 @@
     if (!N.isOpen() || (N.draws && !N.draws("pins"))) return;   // nothing would be sent: not worked out either
     // (native 3D just opened: pin-spread.js lays the pins out with its room first; guarded for an older cached copy)
     if (window.tfPinSpread && window.tfPinSpread.fresh) window.tfPinSpread.fresh();
+    if (hits.length && !countsReady()) return;   // (each picture sends the pins again once drawn: draw() above)
     const d = pins();
     if (d === sentPins) return;
     nextPins = d; N.send("pins"); nextPins = null; sentAt = performance.now();

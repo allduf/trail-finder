@@ -1,0 +1,66 @@
+diff --git a/platform/android/src/thread.cpp b/platform/android/src/thread.cpp
+index 38bf1f7..7731213 100644
+--- a/platform/android/src/thread.cpp
++++ b/platform/android/src/thread.cpp
+@@ -37,7 +37,10 @@ void makeThreadLowPriority() {
+     //
+     // Supposedly would set the priority for the whole process, but
+     // on Linux/Android it only sets for the current thread.
+-    setpriority(PRIO_PROCESS, 0, 19);
++    //
++    // Trail Finder patch: 4, a little under the app's own threads (0), not 19: these threads read the kept map pictures and
++    // fetch the others, what the person looking at an opening map waits for (Battery Saver: nearly no turn at 19).
++    setpriority(PRIO_PROCESS, 0, 4);
+ }
+ 
+ void setCurrentThreadPriority(double priority) {
+diff --git a/platform/darwin/core/nsthread.mm b/platform/darwin/core/nsthread.mm
+index f16f555..8b7a06e 100644
+--- a/platform/darwin/core/nsthread.mm
++++ b/platform/darwin/core/nsthread.mm
+@@ -22,7 +22,10 @@ void setCurrentThreadName(const std::string& name) {
+ }
+ 
+ void makeThreadLowPriority() {
+-  [NSThread currentThread].qualityOfService = NSQualityOfServiceUtility;
++  // Trail Finder patch: these threads read the kept map pictures and fetch the others: what the person looking at an
++  // opening map waits for. At Utility iOS slows them down in Low Power Mode (3 to 5 s for pictures already on the phone).
++  // Still below the screen and touches (UserInteractive).
++  [NSThread currentThread].qualityOfService = NSQualityOfServiceUserInitiated;
+ }
+ 
+ void setCurrentThreadPriority(double priority) {
+diff --git a/platform/default/src/mln/storage/offline_database.cpp b/platform/default/src/mln/storage/offline_database.cpp
+index 73b953e..b35b571 100644
+--- a/platform/default/src/mln/storage/offline_database.cpp
++++ b/platform/default/src/mln/storage/offline_database.cpp
+@@ -366,7 +366,8 @@ std::optional<std::pair<Response, uint64_t>> OfflineDatabase::getResource(const
+     // Update accessed timestamp used for LRU eviction.
+     if (!readOnly) {
+         try {
+-            mapbox::sqlite::Query accessedQuery{getStatement("UPDATE resources SET accessed = ?1 WHERE url = ?2")};
++            mapbox::sqlite::Query accessedQuery{getStatement(
++                "UPDATE resources SET accessed = ?1 WHERE url = ?2 AND (accessed < ?1 - 259200 OR accessed > ?1)")}; // Trail Finder patch: as getTile
+             accessedQuery.bind(1, util::now());
+             accessedQuery.bind(2, cacheKey(resource));
+             accessedQuery.run();
+@@ -516,6 +517,9 @@ bool OfflineDatabase::putResource(const Resource& resource,
+ 
+ std::optional<std::pair<Response, uint64_t>> OfflineDatabase::getTile(const Resource::TileData& tile) {
+     // Update accessed timestamp used for LRU eviction.
++    // Trail Finder patch: only when the last mark is over 3 days old (259200 s), or ahead of the clock. Each mark is a transaction of its own, written
++    // through to the disk (journal_mode DELETE, synchronous FULL), and every picture of an opening map waited behind the ones
++    // before it. The oldest pictures still go first when the store is full, counted to within 3 days.
+     if (!readOnly) {
+         try {
+             // clang-format off
+@@ -526,7 +530,8 @@ std::optional<std::pair<Response, uint64_t>> OfflineDatabase::getTile(const Reso
+                 "  AND pixel_ratio  = ?3 "
+                 "  AND x            = ?4 "
+                 "  AND y            = ?5 "
+-                "  AND z            = ?6 ") };
++                "  AND z            = ?6 "
++                "  AND (accessed    < ?1 - 259200 OR accessed > ?1) ") };
+             // clang-format on
+ 
+             accessedQuery.bind(1, util::now());

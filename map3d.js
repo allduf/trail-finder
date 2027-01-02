@@ -4172,7 +4172,32 @@
   // first, then draws them (as Leaflet does on a view reset).
   let restFlat = false, restPics = false, restWeb = false, restNative = false, restNativePics = false;
   function rest2d(on) { restWeb = !!on; restNow(); }
-  window.tfRestFlat = (on, pics) => { restNative = !!on; restNativePics = !!on && !!pics; restNow(); };
+  // hold: the phone's own map is opening over this one and takes its place in a moment: lines added meanwhile are painted
+  // together (Skiing's runs at most every HOLD_MS, the other lines once after LATE_MS), instead of screen after screen for a picture nobody keeps (alex's iPhone in Low Power
+  // Mode, 2027-01-01: 8 to 10 s to a full map). What is painted stays; a move of the map, or a touch, paints at once.
+  const HOLD_MS = 1500, LATE_MS = 2000;
+  let hold = false, holdFrom = 0;
+  const held = new Map();   // line canvas -> its timer
+  const unhold = () => { hold = false; for (const [c, t] of [...held]) { clearTimeout(t); held.delete(c); if (c._map && c._redrawBounds && !restFlat) c._requestRedraw({}); } };
+  (() => {
+    const P = L.Canvas && L.Canvas.prototype, ask = P && P._requestRedraw;
+    if (typeof ask !== "function" || !P._extendRedrawBounds) return;
+    P._requestRedraw = function (layer) {
+      if (!hold || restFlat || !this._map) return ask.call(this, layer);
+      this._extendRedrawBounds(layer);
+      if (held.has(this)) return;
+      const runs = (this.options && this.options.pane) === "ski";
+      const wait = Math.max(0, (runs ? 0 : holdFrom + LATE_MS) - performance.now(), (this._heldAt || 0) + HOLD_MS - performance.now());
+      held.set(this, setTimeout(() => {
+        held.delete(this);
+        if (!this._map || restFlat || !this._redrawBounds) return;
+        this._heldAt = performance.now();
+        this._redraw();
+      }, wait));
+    };
+    addEventListener("pointerdown", () => { if (hold) unhold(); }, { capture: true, passive: true });
+  })();
+  window.tfRestFlat = (on, pics, wait) => { restNative = !!on; restNativePics = !!on && !!pics; restNow(); if (on || !wait) unhold(); else if (!hold) { hold = true; holdFrom = performance.now(); } };
   function restNow() {
     const lines = restWeb || restNative, pics = restWeb || restNativePics, wakeLines = restFlat && !lines, wakePics = restPics && !pics;
     try { if (lines && !restFlat) map.eachLayer((l) => { if (l instanceof L.Canvas && l._container) { l._container.width = l._container.height = 1; } }); } catch {}

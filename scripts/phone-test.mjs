@@ -11080,6 +11080,8 @@ await pinTiltCheck("fish").catch((e) => results.push({ sport: "app", step: "iPho
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 }
 if (mine("app builds")) for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
+if (mine("app builds")) await import("./open-light/check.mjs").then(async (m) => { const keys = [...(await iosKeys())]; return m.openLightCheck({ phone, step, SITE, wait, app: (ctx) => ctx.addInitScript(appStandIn, { platform: "ios", keys, admin: true, photos: "sharp" }) }); })
+  .catch((e) => results.push({ sport: "ski", step: "Skiing opens light in the app", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 }
 
 // ---------- Computer: turning the 3D map (alex's recording 2026-11-24) ----------
