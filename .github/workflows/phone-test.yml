@@ -28,10 +28,10 @@ concurrency:
 
 jobs:
   room:
-    # GitHub gives us 20 machines at once, and on 2026-12-30 the tests of the change whose turn it was waited over 35 min
+    # GitHub gave us 20 machines at once (40 with Pro, since 2027-01-01), and on 2026-12-30 the tests of the change whose turn it was waited over 35 min
     # behind those of one that wasn't in line; a few hours later, nine changes had 100 of them waiting. So while another
-    # change has its turn, this one runs the same tests in one queue shared by all that aren't on their turn, 6 machines in
-    # all (few=yes, "concurrency" in each job below; a job that waits there holds no machine). Skipped, so every part at
+    # change has its turn, this one runs the same tests in one queue shared by all that aren't on their turn, 10 machines in
+    # all (one for each "tests-waiting-..." name below; 6 of them on the Free plan's 20). The one on its turn takes 25 (few=yes, "concurrency" in each job below; a job that waits there holds no machine). Skipped, so every part at
     # once, when the merge line itself started this run (it took main in: its turn). An "urgent" change, an empty
     # line and no answer from GitHub also get every part at once. (A conflict "Fix PR conflicts" solved starts as the same
     # bot, so it gets every part too: rare, and asking here on each turn would make the turn wait for a machine twice.)
@@ -59,19 +59,19 @@ jobs:
           echo "Few machines: $few"
           echo "few=$few" >> "$GITHUB_OUTPUT"
   phone-part:
-    # In 4 parts side by side (alex 2026-12-30: "is there a way to accelerate that process?"): in one piece it took an hour
-    # and every merge waited for it. scripts/ci/parts.mjs says what runs where, and checks here that nothing is left out.
+    # In 8 parts side by side (alex 2026-12-30: "is there a way to accelerate that process?"): in one piece it took an hour
+    # and every merge waited for it (4 parts of 20 min until GitHub Pro; alex 2027-01-02: "Faster tests first"). scripts/ci/parts.mjs says what runs where, and checks here that nothing is left out.
     # "phone" below, the required check, passes only when every part did.
-    name: phone (${{ matrix.part }} of 4)
+    name: phone (${{ matrix.part }} of 8)
     needs: [room]
     if: ${{ !cancelled() }}
     concurrency:
-      group: ${{ needs.room.outputs.few == 'yes' && (matrix.part < 3 && 'tests-waiting-phone-a' || 'tests-waiting-phone-b') || format('tests-{0}-phone-{1}', github.run_id, matrix.part) }}
+      group: ${{ needs.room.outputs.few == 'yes' && format('tests-waiting-phone-{0}', fromJSON('[0,1,2,3,1,2,3,1,2]')[matrix.part]) || format('tests-{0}-phone-{1}', github.run_id, matrix.part) }}
       queue: max
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     # Pinned (2026-11-11): ubuntu-latest moved to 26.04, where playwright 1.48.2's --with-deps asks for 24.04 packages
     # (libicu74, libvpx9, libx264-164) that aren't there, and the browser install failed before any test ran.
     runs-on: ubuntu-24.04
@@ -165,7 +165,7 @@ jobs:
         env:
           OUT: phone-test-shots
           PART: phone
-          TEST_PART: ${{ matrix.part }}/4
+          TEST_PART: ${{ matrix.part }}/8
           NODE_OPTIONS: --max-old-space-size=4096   # see the computer job
       - uses: actions/upload-artifact@v4
         if: always()
@@ -200,8 +200,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   computer-site:
-    # In 2 parts side by side since 2026-12-30, as the phone test above (scripts/ci/parts.mjs).
-    name: computer (website, ${{ matrix.part }} of 2)
+    # In parts side by side since 2026-12-30, as the phone test above (scripts/ci/parts.mjs).
+    name: computer (website, ${{ matrix.part }} of 3)
     needs: [room]
     if: ${{ !cancelled() }}
     concurrency:
@@ -210,7 +210,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     # The website at computer size (alex 2026-11-25: its own line next to "phone", so a problem shows where it is), with
     # the same steps as "phone" (alex 2026-11-25: "can we test the same test on the computer test?"): wording check,
     # version and French build, then every sport at 1440 x 900 with a mouse (side panel and ☰ Menu instead of the bottom
@@ -271,7 +271,7 @@ jobs:
         env:
           OUT: computer-test-shots
           PART: computer
-          TEST_PART: ${{ matrix.part }}/2
+          TEST_PART: ${{ matrix.part }}/3
           # 2026-11-26: the test program itself ran out of memory at Node's default 2 GB during Skiing 3D at 1440 x 900
           # (PR #953). The runner has 16 GB; 4 GB gives the 3D steps room.
           NODE_OPTIONS: --max-old-space-size=4096
@@ -288,17 +288,17 @@ jobs:
     # and this change one after the other (scripts/speed-check.mjs). Fails when this change is clearly slower or heavier.
     # Chromium: the browser that lets a test read memory and time the page's work. About 16 min. Its own machine since
     # 2026-12-10, beside the computer-size test (it ran after it in the same job): the same check and rounds as before.
-    # In 3 parts since 2026-12-30 (scripts/ci/parts.mjs), each timing main and this change on its own machine.
-    name: computer (speed, ${{ matrix.part }} of 3)
+    # In parts since 2026-12-30 (scripts/ci/parts.mjs), each timing main and this change on its own machine.
+    name: computer (speed, ${{ matrix.part }} of 4)
     needs: [room]
     if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
     concurrency:
-      group: ${{ needs.room.outputs.few == 'yes' && 'tests-waiting-speed' || format('tests-{0}-speed-{1}', github.run_id, matrix.part) }}
+      group: ${{ needs.room.outputs.few == 'yes' && (matrix.part < 3 && 'tests-waiting-speed-a' || 'tests-waiting-speed-b') || format('tests-{0}-speed-{1}', github.run_id, matrix.part) }}
       queue: max
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 50   # in one piece 24 to 40 min; a slow test computer was stopped at 45 (PR 1487, 2026-12-24)
     steps:
@@ -344,7 +344,7 @@ jobs:
           node scripts/speed-check.mjs
         env:
           BASE: speed-base
-          TEST_PART: ${{ matrix.part }}/3
+          TEST_PART: ${{ matrix.part }}/4
           ROUNDS: "1"
           OUT: speed-check-shots
       - uses: actions/upload-artifact@v4
@@ -372,17 +372,18 @@ jobs:
   switch:
     # Every sport to every other sport (scripts/sport-switch-test.mjs), beside the phone test so that one stays quick.
     # In two parts side by side (alex 2026-12-10: faster, steadier checks): one after the other they took 33 min (flat
-    # and 3D 9 min, map styles 8, iPhone app 8, Android app 8), now about 17. Each part is the same test on its own MODES.
+    # and 3D 9 min, map styles 8, iPhone app 8, Android app 8). In four since 2027-01-02. Each part is the same test on its
+    # own MODES.
     name: switch (${{ matrix.modes }})
     needs: [room]
     if: ${{ !cancelled() }}
     concurrency:
-      group: ${{ needs.room.outputs.few == 'yes' && 'tests-waiting-switch' || format('tests-{0}-switch-{1}', github.run_id, matrix.modes) }}
+      group: ${{ needs.room.outputs.few == 'yes' && ((matrix.modes == 'ios' || matrix.modes == 'android') && 'tests-waiting-switch-b' || 'tests-waiting-switch-a') || format('tests-{0}-switch-{1}', github.run_id, matrix.modes) }}
       queue: max
     strategy:
       fail-fast: false
       matrix:
-        modes: ["2d,3d,styles", "ios,android"]
+        modes: ["2d,3d", "styles", "ios", "android"]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -420,7 +421,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: switch-test-screenshots-${{ matrix.modes == 'ios,android' && 'apps' || 'website' }}
+          name: switch-test-screenshots-${{ matrix.modes == '2d,3d' && 'maps' || matrix.modes }}
           path: switch-test-shots
           retention-days: 14
 
@@ -429,8 +430,8 @@ jobs:
     # the website at iPhone size in weak signal, a signal that doesn't answer, downloads cut, signal in and out,
     # airplane mode mid-use, opened again with no signal, Skiing overnight with no signal (no old avalanche rating as
     # today's), location off, background and back, the 3D map's memory dropped, dark mode, small screens and a phone
-    # turned sideways (scripts/conditions-test.mjs). In 2 parts side by side since 2026-12-30 (scripts/ci/parts.mjs).
-    name: conditions (${{ matrix.part }} of 2)
+    # turned sideways (scripts/conditions-test.mjs). In parts side by side since 2026-12-30 (scripts/ci/parts.mjs).
+    name: conditions (${{ matrix.part }} of 3)
     needs: [room]
     if: ${{ !cancelled() }}
     concurrency:
@@ -439,7 +440,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -471,23 +472,23 @@ jobs:
           # Chromium too: the "Opened again with no signal" check needs it (see scripts/conditions-test.mjs).
           npx playwright install --with-deps webkit chromium
       - name: Offline maps, what a save keeps (scripts/offline-files-test.mjs)
-        if: matrix.part == 1
+        if: matrix.part == 3
         run: node scripts/offline-files-test.mjs
       - name: A friend's shared trip stays text, in every sport (scripts/shared-trip-test.mjs)
-        if: matrix.part == 1
+        if: matrix.part == 3
         run: node scripts/shared-trip-test.mjs
       - name: Only your own sign-in links count (scripts/sign-in-link-test.mjs)
         run: node scripts/sign-in-link-test.mjs
       - name: What people send stays plain text (scripts/hidden-code-test.mjs)
         run: node scripts/hidden-code-test.mjs
       - name: Ask shows the 9-8-8 helpline, and Delete my account wipes every photo (scripts/ask-care-test.mjs)
-        if: matrix.part == 2
+        if: matrix.part == 3
         run: node scripts/i18n/build.mjs && node scripts/ask-care-test.mjs
       - name: Tough conditions at iPhone size
         run: node scripts/conditions-test.mjs
         env:
           OUT: conditions-shots
-          TEST_PART: ${{ matrix.part }}/2
+          TEST_PART: ${{ matrix.part }}/3
           NODE_OPTIONS: --max-old-space-size=4096
       - uses: actions/upload-artifact@v4
         if: always()
@@ -505,8 +506,8 @@ jobs:
     timeout-minutes: 45
     needs: [room]
     if: ${{ !cancelled() }}
-    concurrency:   # one waiting place with "conditions": both are short
-      group: ${{ needs.room.outputs.few == 'yes' && 'tests-waiting-conditions' || format('tests-{0}-impatient-{1}', github.run_id, matrix.sports) }}
+    concurrency:
+      group: ${{ needs.room.outputs.few == 'yes' && 'tests-waiting-impatient' || format('tests-{0}-impatient-{1}', github.run_id, matrix.sports) }}
       queue: max
     strategy:
       fail-fast: false
