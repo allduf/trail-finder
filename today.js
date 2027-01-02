@@ -119,7 +119,7 @@
     el.className = "tdy" + (isOpen() ? " open" : "");
     el.dataset.sp = sp;
     el.innerHTML = `<button type="button" class="tdy-head" aria-expanded="${isOpen()}"><span class="tdy-ic">${line(sp === "hike" ? "boot" : sp, 22)}</span><span class="tdy-hd"><b>${esc(WORDS[sp].title)}</b><span class="tdy-sum"><span>Checking today's weather…</span></span></span>${CHEV}</button>
-      <div class="tdy-body"${isOpen() ? "" : " hidden"}><p class="tdy-from"></p><div class="tdy-here"><span class="tdy-wait">Checking today's weather…</span></div>
+      <div class="tdy-body"${isOpen() ? "" : " hidden"}><p class="tdy-from"></p><p class="tdy-from tdy-read" hidden></p><div class="tdy-here"><span class="tdy-wait">Checking today's weather…</span></div>
       <h3 class="tdy-nearH">${esc(WORDS[sp].near)}</h3><ul class="tdy-near"><li class="tdy-wait">Loading…</li></ul>
       <h3 class="tdy-savedH">${esc(WORDS[sp].saved)}</h3><ul class="tdy-saved"><li class="tdy-wait">Loading…</li></ul><div class="tdy-notes"></div></div>`;
     a.after(el);
@@ -194,10 +194,12 @@
   const row = (i, name, why, d, extra = "") => `<li><button type="button" data-go="${i}"><span class="tdy-top"><b>${esc(name)}</b>${d != null ? `<em>${esc(fmtKm(d))}</em>` : ""}</span>${[].concat(why || []).filter(Boolean).map((w) => `<small>${esc(w)}</small>`).join("")}${extra}</button></li>`;
 
   // ---------- Avalanche Canada, exactly as given ----------
-  const avyLine = (a) => {
+  // own: the only row of its forecast area. Two areas can have the same ratings on a day, and each place needs its own
+  // (2027-01-02: Whistler and Sky Pilot), so that isn't the same information twice (scripts/doubles-check.mjs).
+  const avyLine = (a, own) => {
     if (!a) return "";
     if (a.none) return `<p class="tdy-warn">${esc((a.jp && NONE_JP[a.none]) || NONE[a.none] || NONE.forecast)}</p>`;
-    return `<div class="tdy-avy">${a.bands.map((b) => `<span><i style="background:${b.color}"></i><span>${esc(b.name)}</span>: <span>${esc(b.label)}</span></span>`).join("")}</div>`
+    return `<div class="tdy-avy"${own ? " data-same-ok" : ""}>${a.bands.map((b) => `<span><i style="background:${b.color}"></i><span>${esc(b.name)}</span>: <span>${esc(b.label)}</span></span>`).join("")}</div>`
       + `<small><span>${esc(a.owner)}</span>, <span>${esc(a.area)}</span>.${a.when ? ` <span>Issued</span> <span>${esc(a.when)}</span>.` : ""} <a href="${esc(a.url)}" target="_blank" rel="noopener">Full forecast</a></small>`
       + (a.stale ? `<p class="tdy-warn">Saved copy: a newer forecast may be out. Check ${a.jp ? "nadare.jp" : "avalanche.ca"}.</p>` : "");
   };
@@ -273,7 +275,7 @@
         const a = avys[k], h = avys[0];
         if (a && h && a.none && a.none === h.none) return "";
         if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) { same.push(x.name); return ""; }
-        return avyLine(a);
+        return avyLine(a, a && avys.filter((b) => b && b.area === a.area && b.url === a.url).length === 1);
       },
       note: `New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: ${by}, exactly as given for today, by elevation band.`,
     };
@@ -363,7 +365,7 @@
       here: (s) => (s ? kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Chance of rain or snow", s.pop == null ? "–" : `${Math.round(s.pop)}%`) + kv("New snow, next 24 h", cm(s.snowNext)) + kv("Sunset", hm(s.set, s.off)) : ""),
       why: (x, s) => x.why0 || (s ? [window.tfHike && window.tfHike.trailCond ? window.tfHike.trailCond(s.ground) : "", [`${deg(s.hi)} / ${deg(s.lo)}`, s.pop != null ? `rain or snow ${Math.round(s.pop)}%` : "", s.snowNext >= 1 ? `${cm(s.snowNext)} new snow` : "", `sunset ${hm(s.set, s.off)}`].filter(Boolean).join(" · ")] : ""),
       extra: () => "",
-      note: "Hikes near you: nearest first, ones with a closure, warning or fire near them last. Trail condition (snow, ice, mud, damp or firm, at the top of nearby hikes and the middle of saved ones): an estimate from snow depth, temperature, the last 2 days of rain and soil moisture, the middle of 3 weather models. Closures, warnings and fires from the feeds the app reads. Not a trail report.",
+      note: "Hikes near you: nearest first, ones with a closure, warning or fire near them last. Trail condition (snow, ice, mud, damp or firm, at the top of nearby hikes and the middle of saved ones): an estimate from snow depth, temperature, the last 2 days of rain and soil moisture, the middle of up to 3 weather models. Closures, warnings and fires from the feeds the app reads. Not a trail report.",
       nearEmpty: "Zoom the map in to a valley or a town to see hikes near you.",
     };
   }
@@ -409,6 +411,7 @@
     // never the same information twice on one screen). It shows when it is the only place a message is (sum-only).
     el.classList.remove("sum-only"); q(".tdy-here").hidden = false;
     if (!quiet) {
+      q(".tdy-read").hidden = true;
       q(".tdy-sum").innerHTML = q(".tdy-here").innerHTML = `<span class="tdy-wait">Checking today's weather…</span>`;
       q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = `<li class="tdy-wait">Loading…</li>`;
       q(".tdy-notes").innerHTML = "";
@@ -420,7 +423,7 @@
     // sport is still the one picked.
     const retry = () => { if (!c.retried) { c.retried = true; setTimeout(() => { if (my === c.seq && sportNow() === sp) fill(sp, true); }, 45000); } };
     c.until = (S && S.until) || Infinity;
-    if (!S) { retry(); c.at = 0; q(".tdy-sum").innerHTML = `<span class="tdy-wait">Today couldn't load. Try again in a minute.</span>`; q(".tdy-here").innerHTML = ""; q(".tdy-here").hidden = true; el.classList.add("sum-only"); q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = ""; return; }
+    if (!S) { retry(); c.at = 0; q(".tdy-read").hidden = true; q(".tdy-sum").innerHTML = `<span class="tdy-wait">Today couldn't load. Try again in a minute.</span>`; q(".tdy-here").innerHTML = ""; q(".tdy-here").hidden = true; el.classList.add("sum-only"); q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = ""; return; }
     const places = full ? [from.ll, ...S.near.filter((x) => x.ll).map((x) => x.ll), ...S.saved.map((x) => x.ll)] : [from.ll];
     let wx = [], err = "", up = null;
     try { [wx, up] = await Promise.all([weather(places, S.fish, sp === "hike"), S.up || null]); } catch (e) { c.at = 0; err = navigator.onLine ? "The weather service is busy: try again in a minute." : "No signal: the weather needs a connection."; }
@@ -428,6 +431,7 @@
     // A forecast kept from before (no signal, or a slow one): its own time shows with the numbers, and the card reads
     // again when the new answer comes in, else once a little later, and when the signal is back (refreshIfOld).
     const wxW = wx[0] && wx[0].w, upW = up && up.s && up.s.w, X = window.tfWx, ks = X && X.savedOf ? [wxW, upW].filter((w) => X.savedOf(w)) : [];
+    const readNow = new Date(c.at).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" });
     // The older of the two for the one line under the title; each block of numbers names its own (keptHtml).
     const kept = ks.sort((a, b) => X.savedOf(a).at - X.savedOf(b).at)[0] || null;
     if (err) retry();
@@ -438,7 +442,12 @@
     const brief = wx[0] && S.brief ? S.brief(wx[0], up).filter((p) => p && p[1] != null && p[1] !== "" && !/^[–\s/°CF]*$/.test(p[1])) : [];
     // Where the numbers are for, that they are a model estimate and when they were read, on the short line itself (rule 9;
     // Skiing bug hunt 2026-12-17, N11: after a search to Tremblant the line kept Whistler's numbers with nothing saying so).
-    const srcTxt = `${from.how === "you" ? "Where you are" : "Middle of the map"}: weather models' estimate, ${kept ? `saved forecast read ${X.savedWhen(X.savedOf(kept).at)}` : `read ${new Date(c.at).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" })}`}`;
+    const srcTxt = `${from.how === "you" ? "Where you are" : "Middle of the map"}: weather models' estimate, ${kept ? `saved forecast read ${X.savedWhen(X.savedOf(kept).at)}` : `read ${readNow}`}`;
+    // Open, that line is hidden: the top of the card says when its numbers were read (rule 9; alex's recording 2027-01-01).
+    // Numbers kept from before say so themselves (keptHtml).
+    const rd = q(".tdy-read"), fresh = full && !err && wxW && !(X && X.savedOf && X.savedOf(wxW));
+    rd.hidden = !fresh;
+    rd.textContent = fresh ? `Weather models' estimate, read ${readNow}` : "";
     q(".tdy-sum").innerHTML = err ? `<span>${esc(err)}</span>` : brief.length ? brief.map(([k2, v]) => `<span><span>${esc(k2)}</span>: <b>${esc(v)}</b></span>`).join(" · ") + ` <small class="tdy-src"><span>${esc(srcTxt)}</span></small>` : `<span>${esc(W.near)}</span>`;
     if (!full) return;   // the lists fill when the card opens
     let k = 1;
@@ -450,6 +459,7 @@
     const same = S.same || [];
     q(".tdy-here").innerHTML = here;
     q(".tdy-here").hidden = !here;
+    if (!here) q(".tdy-read").hidden = true;   // the line under the title shows then, with the time on it
     el.classList.toggle("sum-only", !!err || !here);   // with no numbers, the line holds the list's heading, shown below
     // The avalanche line's index: 0 is here, then the near places, then the saved ones (ski only uses it).
     let ai = 1;
@@ -465,8 +475,18 @@
     const wxOpt = { cls: "tdy-note", noMethod: S.wxNote === "splits", noSaved: true };   // a kept forecast says so at the top
     const wxNote = wx[0] && window.tfWx ? window.tfWx.noteHtml(wx[0].w, wxOpt) : "";
     const upNote = up && up.s && window.tfWx ? window.tfWx.noteHtml(up.s.w, wxOpt) : "";
+    // Places in the list on the other side (Niseko saved, the phone in Whistler) come from other models: named too.
+    const inJ = (ll) => !!(X && X.inJapan && X.inJapan(ll[0], ll[1])), far = places.findIndex((p, i) => wx[i] && wx[i].w && wx[i].w.check && inJ(p) !== inJ(places[0]));
+    // A short line of its own, never the sentence above again with other names (rule 3). Other words (BC's own blend, which says
+    // what each model gives; one model or none): in full.
+    const farC = far > 0 ? wx[far].w.check : null, farM = farC && !(farC.blend && farC.blend.length) ? farC.models : [];
+    const farP = far > 0 ? `<b>${inJ(places[far]) ? "Places in Japan:" : "Places outside Japan:"}</b>` : "";
+    const farOne = farC && farM.length < 2 ? X.noteHtml({ check: { ...farC, splits: [] } }, { cls: "tdy-note", noSaved: true }) : "";
+    const farNote = farM.length > 1 ? `<p class="tdy-note">${farP} <span>an estimate, the middle value of</span> <span>${farM.map(esc).join(", ")}</span><span>.</span></p>`
+      : farOne && farOne !== wxNote ? `<p class="tdy-note">${farP}</p>${farOne}` : "";
     q(".tdy-notes").innerHTML = [].concat(S.note).filter(Boolean).map((n) => `<p class="tdy-note">${esc(n)}</p>`).join("") + wxNote
-      + (upNote && upNote !== wxNote ? `<p class="tdy-note"><b>Up high:</b></p>${upNote}` : "");
+      + (upNote && upNote !== wxNote ? `<p class="tdy-note"><b>Up high:</b></p>${upNote}` : "")
+      + farNote;
     if (window.tfWx && window.tfWx.dropRepeats) window.tfWx.dropRepeats(q(".tdy-notes").closest(".tf-pane, [id$='Pane']"));
   }
 

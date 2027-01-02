@@ -72,7 +72,7 @@
   const label = (h) => {
     if (h === 0) return "Now";
     const d = new Date(hourT(h) * 1000), today = new Date().toDateString() === d.toDateString();
-    const t = d.toLocaleTimeString("en-CA", { hour: "numeric" }).replace(/\s?([ap])\.?m\.?/i, " $1m");
+    const t = d.toLocaleTimeString("en-CA", { hour: "numeric" });
     return `${today ? "Today" : d.toLocaleDateString("en-CA", { weekday: "short" })} ${t}`;
   };
 
@@ -335,7 +335,7 @@
     const worst = ok.reduce((a, b) => (b[1] > a[1] ? b : a));
     if (worst[1] < 10) return `<p>Very little wildfire smoke in the forecast here.</p>`;
     const clean = ok.filter(([, v]) => v < 10).map(([h]) => h);
-    const rest = clean.length >= ok.length * 0.7 ? " Very little smoke the rest of the time." : clean.length ? ` Next with very little smoke: ${label(clean.find((h) => h >= hour) ?? clean[0]).replace(/^Now$/, "now")}.` : " Smoke the whole time in the forecast.";
+    const rest = clean.length >= ok.length * 0.7 ? " Very little smoke the rest of the time." : clean.length ? ` Next with very little smoke: ${label(clean.find((h) => h >= hour) ?? clean[0]).replace(/^Now$/, "now").replace(/\.$/, "")}.` : " Smoke the whole time in the forecast.";
     return `<p>Smokiest ${label(worst[0])}: ${riskOf(worst[1])[1]}, ${Math.round(worst[1])} µg/m³.${rest}</p>`;
   }
   function chartCursor() {

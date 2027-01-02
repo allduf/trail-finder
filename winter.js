@@ -414,6 +414,7 @@ html body #skiPane #skNow { display: none !important; }
 #skiPane .sk-explore > button::after { content: none !important; }
 #skiPane .sk-explore > .sa-open { order: 1 !important; } #skiPane .sk-explore > .hc-open { order: 2 !important; } #skiPane .sk-explore > .sc-open { order: 3 !important; } #skiPane .sk-explore > .fr-open { order: 4 !important; }
 #skiPane details.av-wxd > summary { cursor: pointer; font-weight: 700; font-size: .86rem; margin: 6px 0 2px; }
+#skiPane .av-wxold { display: block; color: var(--muted); font-weight: 400; font-size: .76rem; }
 #skiPane .av-wxn { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #495057; color: #fff; font-size: .72rem; text-align: center; }
 #skiPane details.sk-est-why > summary { cursor: pointer; font-weight: 700; margin-top: 6px; }
 #skiPane details.sk-est-why > p { margin: 4px 0 0; }
@@ -915,7 +916,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
 .sk-fly button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; background: #fff; color: #15211a; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
 /* One card at a time (layout plan, alex 2026-11-29): on phones, a tapped spot's card shows alone; the Ski page's
    search, tiles, Today and cards come back when it is closed (the slope keys and the fine print stay). */
-@media (max-width: 760px) { #skiPane:has(> #skSpot:not([hidden])) > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
+@media (max-width: 760px) { html.on-skspot body #skiPane#skiPane > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
 /* Wider screens show the avalanche card and This spot side by side: the same area's warning stays on the card (spawOnce). */
 @media (min-width: 761px) { #skSpotAvy .av-spaw.av-same { display: none; } }
 @media (max-width: 760px) { .sk-fly { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 74px); left: auto; right: 10px; transform: none; max-width: calc(100% - 130px); } }`;
@@ -1220,12 +1221,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   };
   // Each route's terrain class estimate and lowest and highest points, worked out every night (data/ski-terrain.json,
   // scripts/build-ski-terrain.mjs with ski-terrain.js): the trip planner light in the list without loading any terrain.
-  let terrain = null;
+  let terrain = null, terrainP = null, terrainOk = false;
   function loadTerrain() {
     if (terrain) return;
     terrain = {};
-    fetch("data/ski-terrain.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null))
-      .then((d) => { terrain = (d && d.routes) || {}; renderList(); if (selected && !$("skDetail").hidden) showCheck(); }).catch(() => {});
+    terrainP = fetch("data/ski-terrain.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null))
+      .then((d) => { terrain = (d && d.routes) || {}; terrainOk = !!(d && d.routes); renderList(); if (selected && !$("skDetail").hidden) showCheck(); }).catch(() => { setTimeout(() => { terrain = null; }, 20000); });   // asked again at the next list
   }
   // Spelling slips in mapped names (alex 2026-11-04: "Steep Creek Forest Serivce Road" on the Duffey).
   // A map file's number left in a club trail's name (2026-12-16 hunt L2, OSM way 1288174341): the Powder Mountain
@@ -1340,12 +1341,20 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     }
     return best;
   }
+  // "hut:closed": listed as closed by its source. "hut:overnight" no: a day lodge or warm-up cabin. No stay there.
+  const BEDS = ["capacity", "reservation", "reservation:website"];
+  const noNight = (h) => !!h.tags && (h.tags["hut:closed"] === "yes" || h.tags["hut:overnight"] === "no");
   const opRule = (h) => hutInfo.ops.find((o) => o.re.test((h.tags && h.tags.operator) || ""));
   function withFacts(h, e) {
     if (e) { h.tags = { ...(h.tags || {}), ...e.tags }; h.facts = e; if (!h.name) h.name = e.name; }
     else if (h.facts && h.facts.keys) { h.tags = { ...h.tags, ...h.facts.tags }; }   // added again with the map's tags
     const o = opRule(h);
     if (o) { h.tags = { ...o.tags, ...h.tags }; if (!h.facts) h.facts = o; }
+    // The map's own beds and booking are not for a day lodge, and a closed hut keeps nothing to book, pay or visit.
+    if (noNight(h)) {
+      const own = { ...(o && o.tags), ...(h.facts && h.facts.tags) }, shut = h.tags["hut:closed"];
+      for (const k of shut ? [...BEDS, "fee", "charge", "website", "url", "contact:website"] : BEDS) if (shut || own[k] == null) delete h.tags[k]; else h.tags[k] = own[k];
+    }
     // The ACC's old hut pages (alpineclubofcanada.ca/web/ACCMember/...), still on many map huts, are gone.
     if (/alpineclubofcanada\.ca\/web\//i.test((h.tags && h.tags.website) || "")) h.tags = { ...h.tags, website: "https://alpineclubofcanada.ca/huts/" };
     return h;
@@ -1989,7 +1998,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // On Challenging or Complex terrain the light reads the day's highest band rating, as Avalanche Canada's trip planner
   // does (T.chartDanger); the rating stays the one Avalanche Canada gave that band, named with its band (liftNote).
   const chartOf = (dg, c) => (T.chartDanger ? T.chartDanger(dg, c) : dg);
-  const lightOf = (dg, c) => (dg && dg.r && !(dg.gaps && dg.gaps.length) ? T.light(chartOf(dg, c).r, c) : -1);
+  // None in Japan: the network's own rating and link only (T.ratingOnly, alex 2027-01-02).
+  const noLight = (a) => !!(T.ratingOnly && a && T.ratingOnly(a.forecast || a));
+  const lightOf = (dg, c) => (dg && dg.r && !noLight(dg.area) && !(dg.gaps && dg.gaps.length) ? T.light(chartOf(dg, c).r, c) : -1);
   const liftNote = (cd, short) => (cd && cd.lifted ? short ? `<span>The trip planner light uses the day's highest rating, as Avalanche Canada's trip planner does on challenging and complex terrain.</span>` : `<span>The trip planner light uses the day's highest rating, as Avalanche Canada's trip planner does on challenging and complex terrain:</span> <span>${esc(DANGER[cd.r].label.replace(/^\d /, ""))} ${inBand(cd.band)}</span>` : "");
   function riskOf(g) {
     const t = groupTerrain(g);
@@ -2013,7 +2024,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const lightPill = (l, d, f) => { const x = T.LIGHTS[l]; return `<span class="sk-light" style="--c:${x.color}"><i aria-hidden="true"></i>${lightDay(d, f)}<span>${x.label}</span></span>`; };
   // An estimated class says so on the pill itself, not only in a tooltip phones never show (Skiing review 2026-12-01).
   const classPill = (c, title) => { const x = T.CLASSES[c];
-    if (!x) return `<span class="sk-ates" style="--c:#868e96" title="${esc(SHORT_WHY)}">Not estimated</span>`;   // a short line (class 0)
+    if (!x) return `<span class="sk-ates" style="--c:#868e96" title="${esc(SHORT_WHY.split(", so no")[0])}.">Not estimated</span>`;   // a short line (class 0)
     return `<span class="sk-ates" style="--c:${x.color}" title="${esc(title || "Avalanche terrain, estimated")}">${x.label}${title ? "" : ` <small class="sk-est">estimate</small>`}</span>`; };
   const riskPill = (k) => (!k ? "" : k.l >= 0 ? lightPill(k.l, k.dg && k.dg.d, k.dg && k.dg.area && k.dg.area.forecast) : classPill(k.c, k.official ? "Official ATES rating" : ""));
   // Lowest risk first: by the light when there's a rating, else by the terrain class; routes not rated yet last.
@@ -2077,12 +2088,13 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const what = listTab === "huts" ? "hut" : "route";
     const rated = listTab === "routes" && routes.some((x) => x.k), safe = sortSafe && rated;
     $("skSort").hidden = !rated;
-    $("skSort").textContent = safe ? "Sort: trip planner ⇅" : "Sort: nearest ⇅";
-    $("skSort").title = safe ? "Sort by distance instead" : "Trip planner order: Normal caution first, then Extra caution, then Not recommended, or the terrain class when there's no rating";
+    const jpSort = inJapan(c.lat, c.lng);   // (no light there: the terrain class alone)
+    $("skSort").textContent = safe ? jpSort ? "Sort: terrain class ⇅" : "Sort: trip planner ⇅" : "Sort: nearest ⇅";
+    $("skSort").title = safe ? "Sort by distance instead" : jpSort ? "Terrain class order: Simple first, then Challenging, then Complex (estimates)" : "Trip planner order: Normal caution first, then Extra caution, then Not recommended, or the terrain class when there's no rating";
     // Nothing counted while the routes are still loading ("0 routes named" over "Loading ski routes…"), and the distance
     // says where it is from (Skiing bug hunt 2026-12-10, C14).
-    $("skCount").textContent = q ? (!rows.length && canPending ? "" : `${rows.length} ${what}${rows.length === 1 ? "" : "s"} named “${findText.trim()}”, ${safe ? "trip planner order" : "nearest the middle of the map first"}`)
-      : rows.length ? (safe ? "Trip planner order (Normal caution first), then nearest. Tap one for its details." : "Nearest the middle of the map first. Tap one for its details.") : "";
+    $("skCount").textContent = q ? (!rows.length && canPending ? "" : `${rows.length} ${what}${rows.length === 1 ? "" : "s"} named “${findText.trim()}”, ${safe ? jpSort ? "terrain class order" : "trip planner order" : "nearest the middle of the map first"}`)
+      : rows.length ? (safe ? jpSort ? "Terrain class order (Simple first), then nearest. Tap one for its details." : "Trip planner order (Normal caution first), then nearest. Tap one for its details." : "Nearest the middle of the map first. Tap one for its details.") : "";
     // The kind of route only when it isn't the list's usual kind (in Touring nearly all are ski touring).
     const kinds = new Map();
     for (const x of rows) if (x.g) kinds.set(x.g[0].type, (kinds.get(x.g[0].type) || 0) + 1);
@@ -2105,7 +2117,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         const ele = x.h.tags?.ele && parseFloat(x.h.tags.ele);
         ic = `<span class="sk-ic"><span class="sk-dot" style="background:${HUT.color}"></span></span>`;
         nm = esc(x.h.name || "Hut");
-        sub = [esc(KIND[x.h.kind] || "Hut"), ele ? fmtM(ele) + " high" : "", x.h.tags?.capacity ? `sleeps ${esc(x.h.tags.capacity)}` : "",
+        sub = [esc(KIND[x.h.kind] || "Hut"), x.h.tags?.["hut:closed"] ? "<b>Listed as closed</b>" : "", ele ? fmtM(ele) + " high" : "", x.h.tags?.capacity ? `sleeps ${esc(x.h.tags.capacity)}` : "",
           mustBook(x.h) ? "<b>book ahead</b>" : x.h.tags?.reservation === "no" ? "no booking" : ""].filter(Boolean).join(" · ");
       }
       return `<li><button type="button" data-i="${i}"${cur ? ' aria-current="true"' : ""}>${ic}<span class="sk-tx"><span class="nm">${nm}</span><span class="sub">${sub}</span></span>${away(x.d)}</button></li>`;
@@ -2886,7 +2898,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     heating: (v) => ["Heat", { wood: "Wood stove", propane: "Propane heater", gas: "Gas heater", electric: "Electric", no: "None", none: "None" }[v] || v],
     drinking_water: (v, t) => ["Water", [{ yes: "Drinking water", no: "No drinking water" }[v] || v, t["drinking_water:note"]].filter(Boolean).join(": ")],
     "drinking_water:note": null, toilets: (v, t) => ["Toilet", [{ yes: "Yes", no: "None" }[v] || v, t["toilets:note"]].filter(Boolean).join(": ")], "toilets:note": null,
-    season: (v) => ["Season", v],
+    season: (v) => ["Season", v], "hut:closed": null, "hut:overnight": null,
     "piste:type": null, name: null, "piste:name": null,
     // Sépaq and Parks Canada trails (data/ski-canada/)
     park: (v) => ["Park", v], sector: (v) => ["Sector", v], difficulty: (v) => ["Difficulty", FR_DIFF[v] || v], "winter difficulty": (v) => ["Difficulty in winter", v],
@@ -2914,7 +2926,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   function tagsHtml(r) {
     const plain = [];
     for (const [k, v] of Object.entries(r.tags || {})) {
-      if (/^winter:closure/.test(k) && r.lat == null && !r.area) continue;   // a route's card shows it at the top (closeLead)
+      if (/^winter:closure/.test(k) && ((r.lat == null && !r.area) || r.tags["hut:closed"])) continue;   // at the top of the card (closeLead, bookHtml)
       const f = PLAIN[k];
       if (f === null) continue;
       const out = f ? f(v, r.tags) : r.src === "c2c" ? [k[0].toUpperCase() + k.slice(1), v] : null;
@@ -2934,15 +2946,17 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const BOOK = { required: "Must be booked ahead", yes: "Booking recommended", recommended: "Booking recommended", members_only: "Club members only", no: "No booking: first come, first served" };
   function bookHtml(h) {
     const t = h.tags || {}, how = BOOK[t.reservation];
-    const link = siteOf(t["reservation:website"]) || (t.reservation && t.reservation !== "no" ? siteOf(t.website) : "");
-    if (!how && !t.charge && !t.capacity && !link) return "";
-    const facts = [t.charge || (t.fee === "no" ? "Free" : ""), t.capacity ? `Sleeps ${t.capacity}` : ""].filter(Boolean);
     const from = h.facts && h.facts.src ? `<a href="${esc(h.facts.src)}" target="_blank" rel="noopener">${esc(h.facts.src.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])}</a>` : "";
+    if (t["hut:closed"]) return `<p class="sk-wbst closed" role="note"><span>Listed as closed</span><small class="sk-note"> <span>${esc(t["winter:closure"] || "")}</span> <span>Source:</span> ${from}</small></p>`;
+    const link = siteOf(t["reservation:website"]) || (t.reservation && t.reservation !== "no" ? siteOf(t.website) : "");
+    if (!how && !t.charge && !t.capacity && !link && !t["booking:note"]) return "";
+    const facts = [t.charge || (t.fee === "no" ? "Free" : ""), t.capacity ? `Sleeps ${t.capacity}` : ""].filter(Boolean);
+    const day = h.facts && h.facts.keys && (h.facts.checked || (hutInfo && hutInfo.checked));   // its own date when it was looked up before the rest
     return `<div class="sk-book${t.reservation === "required" || t.reservation === "members_only" ? " must" : ""}">
       ${how ? `<b>${esc(how)}</b>` : ""}${facts.length ? `<span>${facts.map(esc).join(" · ")}</span>` : ""}
       ${t["booking:note"] ? `<span class="sk-note">${esc(t["booking:note"])}</span>` : ""}
       ${link ? `<a class="sk-bookbtn" href="${esc(link)}" target="_blank" rel="noopener">${t.reservation === "no" ? "Hut page ↗" : "Book ↗"}</a>` : ""}
-      ${from ? `<span class="sk-note">From ${from}${hutInfo && hutInfo.checked && h.facts.keys ? `, checked ${esc(hutInfo.checked)}` : ""}</span>` : ""}</div>`;
+      ${from ? `<span class="sk-note">From ${from}${day ? `, checked ${esc(day)}` : ""}</span>` : ""}</div>`;
   }
   // Huts and camptocamp routes within 2 km of the route.
   function nearbyHtml(info) {
@@ -3191,7 +3205,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const hmax = (arr, idx) => { const v = idx.map((i) => arr[i]).filter((x) => x != null); return v.length ? Math.max(...v) : null; };
   const deg = (v) => (v == null ? "–" : `${uDeg(v)}°`);
   const zoneOk = (tz) => { try { new Date(0).toLocaleDateString("en-CA", { timeZone: tz }); return { timeZone: tz }; } catch (e) { return {}; } };
-  const hourWord = (t, tz) => new Date(t * 1000).toLocaleTimeString("en-CA", { hour: "numeric", ...(tz ? zoneOk(tz) : {}) }).replace(/\s?([ap])\.?m\.?/i, (m, a) => ` ${a.toLowerCase()}m`);   // "9 am", never "9 Am" (iPhone gives "9 AM", alex 2026-12-04)
+  const hourWord = (t, tz) => new Date(t * 1000).toLocaleTimeString("en-CA", { hour: "numeric", ...(tz ? zoneOk(tz) : {}) });   // "9 a.m." on every phone (i18n.js: one way of writing a time)
   function condHtml(c) {
     const head = (days) => `<div class="sk-cond-head"><h4>Conditions</h4>${days.length > 1 ? `<div class="sk-cond-days" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-d="${i}" aria-pressed="${i === condDay}">${esc(d.label)}</button>`).join("")}</div>` : ""}</div>`;
     const tile = (go, col, label, big, lines, extra = "") => `<button type="button" class="sk-ct" data-go="${go}" style="--c:${col}"><small>${label}</small><b>${big}</b>${extra}${lines.filter(Boolean).map((l) => `<span${l.m ? ' class="m"' : ""}>${l.m || l}</span>`).join("")}</button>`;
@@ -3224,7 +3238,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
 
     // Avalanche: the highest rating in the bands the route goes through that day, the light, the problems there.
     let avTile;
-    const fc = (avy || example) ? areaAt(info.top.lat, info.top.lon)?.forecast : null, dgList = (fc && fc.days) || [];
+    const area0 = (avy || example) ? areaAt(info.top.lat, info.top.lon) : null, fc = area0 ? area0.forecast : null, dgList = (fc && fc.days) || [];
     // The bulletin's own day for the day picked above, by its date (never another day's rating: in the evening the
     // new bulletin starts tomorrow, so today has none).
     const fIdx = dgList.findIndex((x) => x.date === D.date);
@@ -3241,7 +3255,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const official = g.find((x) => x.ates && x.ates.cls >= 1 && x.ates.cls <= 3)?.ates;
       // Short as the list says (the group's pieces added up); a planned tour by its own length.
       const cls = official ? official.cls : (pre ? pre.short : isShort(info.total / 1000)) ? 0 : Math.max(T.terrainClass(info).c, pre ? pre.c : 0);
-      const nt = noTrip(cond.r), li = nt ? -1 : lightOf(dg, cls), L1 = li >= 0 ? T.LIGHTS[li] : null, cd = li >= 0 ? chartOf(dg, cls) : null;
+      const nt = noTrip(cond.r), li = nt ? -1 : lightOf(dg, cls), L1 = li >= 0 ? T.LIGHTS[li] : null, cd = li >= 0 ? chartOf(dg, cls) : null, jpR = noLight(dg.area);   // jpR: Japan, no light and no word of one
       const bandsOn = bandsOnRoute(info, dg.area.bands, bandKm(info, dg.area.bands));
       const probs = (dg.area.forecast.problems || []).filter((p) => p.elevations.some((e) => bandsOn.includes(e))).map((p) => p.type);
       const gaps = dg.gaps || [];
@@ -3250,7 +3264,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       avTile = tile("skAvy", DANGER[dg.r].color, "Avalanche", esc(dangerWord(dg.r)) + (example ? " (example)" : ""), [
         `${inBand(dg.band)} on this route`,
         ...gaps.map((b) => `<span>${esc(BANDS.find((x) => x[0] === b)[1])}</span>: <span>${esc(noWord(dg.d, b))}</span>`),
-        !cls ? `<span>Terrain class not estimated (${IMP() ? "under 0.62 mi" : "under 1 km"})</span> · <span>no trip planner light</span>` : L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span> · <span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}` : `<span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}${nt ? "" : " · <span>no trip planner light</span>"}`,
+        !cls ? `<span>Terrain class not estimated (${IMP() ? "under 0.62 mi" : "under 1 km"})</span>${jpR ? "" : " · <span>no trip planner light</span>"}` : L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span> · <span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}` : `<span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}${nt || jpR ? "" : " · <span>no trip planner light</span>"}`,
         ...(cd && cd.lifted ? [{ m: `<span>Light from the day's highest:</span> <span>${esc(DANGER[cd.r].label.replace(/^\d /, ""))} ${inBand(cd.band)}</span>` }] : []),
         probs.length ? `⚠ ${[...new Set(probs)].slice(0, 3).map((x) => `<span>${esc(x)}</span>`).join(", ")}` : { m: janF(dg.area.forecast) ? "Avalanche problems: on nadare.jp" : `${esc(cap(avyWho(dg.area.forecast)))} lists no problems for its bands` },
       ]);
@@ -3269,12 +3283,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         const run = (st) => { let best = null, cur = null; hs.forEach((x, i) => { if (x.top === st) { cur = cur && cur.e === i - 1 ? { ...cur, e: i } : { s: i, e: i }; if (!best || cur.e - cur.s > best.e - best.s) best = cur; } else cur = null; }); return best; };
         const span = (r) => (r.s === 0 && r.e === hs.length - 1 ? "all day" : `${hourWord(hs[r.s].t, tz)} to ${hourWord(hs[r.e].t + 3600, tz)}`);
         let big, col, line;
-        if (inside >= hs.length / 2) { big = "Poor: in the cloud"; col = CHIGH; line = `The top is in the cloud ${span(run("inside"))}. Hard to see the slope and the way.`; }
+        if (inside >= hs.length / 2) { big = "Poor: in the cloud"; col = CHIGH; line = `The top is in the cloud ${span(run("inside"))}. Hard to see the slope and the way.`.replace("..", "."); }
         else if (good >= hs.length / 2 && hs.filter((x) => x.wet || x.top === "inside").length >= hs.length / 4) { big = "Fair"; col = CMID; line = "Snow, rain or cloud at the top for part of the day."; }   // as This spot's visibility row says it
         else if (good >= hs.length / 2) {
           const above = n("above") > n("clear");
           big = above ? "Good: above the clouds" : "Good"; col = COK;
-          line = `${above ? "Likely over a cloud sea" : "Likely clear at the top"} ${span(run(above ? "above" : "clear") || { s: 0, e: hs.length - 1 })}${c.hrs.length && hs.some((x) => x.bottom === "inside") ? ", cloud lower down" : ""}.`;
+          line = `${above ? "Likely over a cloud sea" : "Likely clear at the top"} ${span(run(above ? "above" : "clear") || { s: 0, e: hs.length - 1 })}${c.hrs.length && hs.some((x) => x.bottom === "inside") ? ", cloud lower down" : ""}.`.replace("..", ".");
         } else { big = "Flat light"; col = CMID; line = `Under the clouds ${under ? span(run("under")) : "part of the day"}: bumps and drops are hard to see.`; }
         const strip = `<span class="sk-strip" aria-hidden="true">${hs.map((x) => `<i style="background:${S[x.top][0]}"></i>`).join("")}</span>`;
         visTile = tile("skClouds", col, "Visibility", big, [line, { m: `${hourWord(hs[0].t, tz)} to ${hourWord(hs.at(-1).t + 3600, tz)} at the top` }], strip);
@@ -3303,10 +3317,15 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const lowWet = b && (bNow > 1 || avg(b.hourly.temperature_2m, hrsBot) > 1);
     const next24 = condDay === 0 ? sumH(h.snowfall, ref + 1, ref + 24) : 0;
     const st = (() => { if (!snow && !snowErr) loadSnow(); const x = nearSnow(info.top.lat, info.top.lon)[0]; return x && x.st.sd != null ? x : null; })();
+    // A local report of today (Niseko) measures the new snow the model only estimates, often far less: 14 cm beside 60 to
+    // 120 cm on 2027-01-02. The model's number stays, named as one, with where the measured one is.
+    const jl = condDay === 0 && !example && area0 && area0.local, jDay = (x) => Math.floor((x + 9 * 3600e3) / 864e5);
+    const meas = !!jl && /\d\s*cm\s+(?:of\s+)?(?:(?:new|fresh)\s+snow|in\s+(?:the\s+)?(?:last|past)\s+24)(?![^.]{0,40}(?:expected|forecast|likely))/i.test(jl.text || "") && jDay(Date.parse(jl.issued)) === jDay(Date.now()) && !!localHtml(area0, info.top.lat, info.top.lon);
     const big = condDay === 0 ? (snow24 >= 0.5 ? `${uCm(snow24)} new` : snow72 >= 0.5 ? `${uCm(snow72)} in 3 days` : "No new snow") : snowDay >= 0.5 ? `${uCm(snowDay)} that day` : "No snow that day";
     const snowTile = tile("skSnowNear", sCol, "Snow", big, [
       condDay === 0 ? { m: [snow24 >= 0.5 ? `last 24 h at the top, ${uCm(snow72)} in 3 days` : snow72 >= 0.5 ? "at the top, none in the last day" : "", next24 >= 1 ? `${uCm(next24)} more in the next day` : ""].filter(Boolean).join(" · ") || "at the top" } : { m: `${uCm(snow72)} in the 3 days before` },
       `${surf}${lowWet ? "; wet or crusty low down" : ""}`,
+      meas ? `<span>That is a weather model's estimate.</span> <span>Snow measured today:</span> <span>${esc(jl.title)}, on this card</span>` : "",
       st ? { m: `Station ${esc(st.st.name)}, ${fmtM(st.st.ele)}: ${cm(st.st.sd)} (${plus(st.st.sd24)} in 24 h)` } : "",
     ]);
 
@@ -3315,7 +3334,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const signs = aw && aw.signs.length ? `<div class="sk-cond-signs">${aw.signs.map(([cl, t]) => `<button type="button" class="${cl}" data-go="skWx" title="${esc(t)}">${esc(t.split(":")[0])}</button>`).join("")}</div>` : "";
     const kept = wxKept(w) ? w : wxKept(b) ? b : null;
     return `${head(days)}${kept ? `<p class="sk-note wx-saved">Weather and snow: saved forecast read ${esc(window.tfWx.savedWhen(window.tfWx.savedOf(kept).at).replace(/\.$/, ""))}.</p>` : ""}<div class="sk-cond-grid">${wxTile}${avTile}${visTile}${snowTile}</div>${signs}
-      <p class="sk-note">${condDay === 0 ? "Today" : esc(D.label)}, 8 am to 4 pm. Model forecasts (Open-Meteo) and ${esc(avyWho(fc, info.top.lat, info.top.lon))}; the snow surface is a guess from the last 3 days' weather. Tap a box for the details.</p>`;
+      <p class="sk-note">${condDay === 0 ? "Today" : esc(D.label)}, 8 a.m. to 4 p.m. Model forecasts (Open-Meteo) and ${esc(avyWho(fc, info.top.lat, info.top.lon))}; the snow surface is a guess from the last 3 days' weather. Tap a box for the details.</p>`;
   }
 
   // The selected tour's start (its lower end, where you put the skins on) and top, as FATMAP pinned them.
@@ -3434,6 +3453,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // Picked from a list while planning with no points yet: that tour is the start of the plan.
     if (fly && plan.on && !plan.pts.length && !plan.seeding && !plan.startFor && r.lat == null && r.src !== "plan") setTimeout(() => { if (selected === r) planFromSelected(); }, 0);
     const d = $("skDetail");
+    // "Where do you start?" open on this card stays open, with what was typed, when the card is drawn again as more comes
+    // in about the same line (its terrain class, the forecast). Before, it closed under the finger on a slow signal.
+    const asking = was === r && !d.hidden && $("skFrom") && !$("skFrom").hidden ? $("skFrom") : null, typing = asking && asking.contains(document.activeElement) && document.activeElement;
     const isHut = r.lat != null, isStart = isHut && r.src === "c2c", t = isStart ? TYPES[r.type] || TYPES.tour : isHut ? HUT : TYPES[r.type] || TYPES.other;
     const osmType = { w: "way", r: "relation", n: "node" }[r.id[0]];
     const mine = r.src === "plan" || r.src === "trip";   // your planned tour, or a cabin trip's way in (cabin-trip.js)
@@ -3463,6 +3485,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // GPX, Go); the rest is under "More details", which stays open once opened.
     const isRoute = !isHut && !r.area;
     const len = isRoute ? group.reduce((s, x) => s + km(x), 0) : 0;
+    const shut = isHut && !isStart && !!(r.tags && r.tags["hut:closed"]);   // a hut listed as closed: that comes first, over its photos
     const card = isRoute ? `<div class="sk-rc">
         <img class="sk-rc-ph" id="skRcPh" alt="" hidden referrerpolicy="no-referrer">
         <div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>
@@ -3478,18 +3501,18 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         <div class="sk-cond" id="skCond">${condHtml()}</div>
         <div class="sk-rc-btns">
           <button type="button" id="skFly" title="Fly along the route on the 3D map"><span class="ic" aria-hidden="true">✈</span>Flyover</button>
-          ${mine || noTrip(r) ? "" : `<button type="button" id="skRcWatch" aria-pressed="false" disabled title="Alerts in the bell when this tour turns to Extra caution or Not recommended"><span class="ic" aria-hidden="true">🔔</span>Watch</button>`}
+          ${mine || noTrip(r) ? "" : `<button type="button" id="skRcWatch" aria-pressed="false" disabled title="${inJapan(pt[0], pt[1]) ? "Alerts in the bell when the danger rating on this tour's heights goes to Considerable or more" : "Alerts in the bell when this tour turns to Extra caution or Not recommended"}"><span class="ic" aria-hidden="true">🔔</span>Watch</button>`}
           <button type="button" id="skGpx" title="Download the route as a GPX file"><span class="ic" aria-hidden="true">⬇</span>GPX</button>
           ${r.src === "plan" ? "" : `<button type="button" id="skAddTour" title="Put this line in your planned tour: the route follows it from its top to its bottom"><span class="ic" aria-hidden="true">＋</span>Add to tour</button>`}
           ${window.tfRide ? `<button type="button" class="go" id="skFollow" title="Follow this tour with your location"><span class="ic" aria-hidden="true">▶</span>Go</button>` : ""}
         </div>
         ${mine || !window.tfRide ? "" : `<div class="sk-from" id="skFrom" hidden></div>`}
         <button type="button" class="sk-more-btn" id="skMoreBtn" aria-expanded="${moreOpen}" aria-controls="skMore">${moreOpen ? "Fewer details ▴" : "More details: avalanche check, slopes, forecast, weather ▾"}</button>
-      </div>` : `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>${isHut && !isStart && !/^(parking|trailhead)$/.test(r.kind) ? `<div id="skHutPh" class="sk-hutphs"><p class="sk-note sk-hutph-none">Looking for photos of the hut…</p></div>` : ""}${isHut && !isStart ? bookHtml(r) : ""}`;
+      </div>` : `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>${shut ? bookHtml(r) : ""}${isHut && !isStart && !/^(parking|trailhead)$/.test(r.kind) ? `<div id="skHutPh" class="sk-hutphs"><p class="sk-note sk-hutph-none">Looking for photos of the hut…</p></div>` : ""}${isHut && !isStart && !shut ? bookHtml(r) : ""}`;
     d.innerHTML = `${card}<div id="skMore"${isRoute && !moreOpen ? " hidden" : ""} class="sk-morebox">
       ${r.src === "hw" && r.tags && r.tags["hw:closed"] ? `<p class="sk-wbst closed" role="note"><span>Closed or gone, as Hokkaido Wilds says on its page</span><small class="sk-note"> <span>Source:</span> <a href="${esc(r.url)}" target="_blank" rel="noopener">hokkaidowilds.org</a></small></p>` : ""}
       ${isRoute ? "" : jpVolc(pt[0], pt[1])}
-      ${isHut && !isStart ? `<p class="sk-hint">${esc(r.src === "hw" ? HW_HUT : HUT_ABOUT[r.kind] || HUT_ABOUT.basic_hut)}</p>` : ""}
+      ${isHut && !isStart && !noNight(r) ? `<p class="sk-hint">${esc(r.src === "hw" ? HW_HUT : HUT_ABOUT[r.kind] || HUT_ABOUT.basic_hut)}</p>` : ""}
       <dl><dt>Type</dt><dd>${esc(isStart ? t.label + " (start point only; see camptocamp for the route)" : isHut ? KIND[r.kind] || (r.kind || "hut").replace(/_/g, " ") : kindLabel(r, t))}</dd>
       ${isHut ? "" : r.area ? `<dt>Size</dt><dd>${hectares(r).toFixed(0)} ha: mapped as an area (a bowl or zone), not a line to follow</dd>`
         : `<dt>Length</dt><dd>${uKm(group.reduce((s, x) => s + km(x), 0))}${group.length > 1 ? ` (${group.length} pieces)` : ""}</dd>`}
@@ -3549,7 +3572,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // how do I say where I start? I think the easiest is to put a point on the map but we can have a search section
     // too"): where you are now (follow it as before), a point tapped on the map, or a place or lift searched. A start
     // you pick goes in Plan a tour with this line after it, from its top, and that tour's Go follows the whole way.
-    const from = $("skFrom");
+    let from = $("skFrom");
+    if (from && asking && fol) { from.replaceWith(asking); from = asking; Object.assign(from.tfFrom || {}, { group, title, goNow }); fol.setAttribute("aria-expanded", "true"); if (typing) typing.focus({ preventScroll: true }); }
     if (fol) fol.addEventListener("click", () => {
       if (!from) { goNow(); return; }
       if (!from.hidden) { from.hidden = true; fol.setAttribute("aria-expanded", "false"); return; }
@@ -3699,8 +3723,11 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // The other days with a light, one line each.
     const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(dangerWord(x.r))}, ${bandName(x.band)}${x.lifted ? `, <span>the day's highest</span>` : ""}</span></li>`).join("")}</ul>` : "");
     let head;
+    const jpR = inJapan(top.lat, top.lon);   // Japan: no light; the network's rating and link are in Conditions and the bulletin on this card, not again here
     const nt = noTrip(r);   // B6: a resort run, nordic or snowmobile trail: no light, no Watch
-    if (nt) {
+    if (jpR) {
+      head = "";
+    } else if (nt) {
       head = `<div class="sk-check" style="--c:#868e96"><b>No trip planner light</b><span>${esc(NO_TRIP[r.type])}</span></div>`;
     } else if (short) {
       head = `<div class="sk-check" style="--c:#868e96"><b>No trip planner light</b><span><span>${esc(SHORT_WHY)}</span> <span>Check ${siteLink(avySite(top.lat, top.lon))} before you go.</span></span></div>`;
@@ -3729,8 +3756,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     el.innerHTML = `<h4>Avalanche check${example ? " (example forecast)" : ""}</h4>${head}${otherHtml}
       <dl><dt>Terrain</dt><dd>${classPill(cls.c, official ? "Official ATES rating" : "Avalanche terrain, estimated")} <span class="sk-note">${official ? `official ATES rating${official.src ? ` from ${official.url ? `<a href="${esc(official.url)}" target="_blank" rel="noopener">${esc(official.src)}</a>` : esc(official.src)}` : ""}` : short ? (IMP() ? "under 0.62 mi" : "under 1 km") : "estimate"}</span><br>${esc(cls.what)}</dd>
         ${cls.why.length ? `<dt>${official ? "Terrain seen" : "Because"}</dt><dd><ul class="sk-why">${cls.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></dd>` : ""}</dl>
-      <div class="sk-row"${(short || nt) && !on ? " hidden" : ""}><button type="button" class="btn sk-watch" id="skWatch" aria-pressed="${on}">${on ? "🔔 Watching this tour" : "🔔 Watch this tour"}</button></div>
-      <p class="sk-note">${on ? "<span>The bell tells you when this tour turns to Extra caution or Not recommended (and your phone too, if “Also send them to this phone” is on).</span> " : ""}<span>The terrain class is worked out from the shape of the ground, like ATES (simple, challenging, complex): forest, cornices, glaciers and small features aren't seen.</span> ${inJapan(top.lat, top.lon) ? "" : `<span>Where an area has an official rating, it's on</span> <a href="https://avalanche.ca/planning/trip-planner" target="_blank" rel="noopener">Avalanche Canada's trip planner</a>. `}<span>The light follows Avalanche Canada's Avaluator chart: it's for planning, not a decision on the day.</span></p>`;
+      <div class="sk-row"${((short && !jpR) || nt) && !on ? " hidden" : ""}><button type="button" class="btn sk-watch" id="skWatch" aria-pressed="${on}">${on ? "🔔 Watching this tour" : "🔔 Watch this tour"}</button></div>
+      <p class="sk-note">${on ? jpR ? "<span>The bell tells you when the Japan Avalanche Network rates this tour's heights Considerable or more (and your phone too, if “Also send them to this phone” is on).</span> " : "<span>The bell tells you when this tour turns to Extra caution or Not recommended (and your phone too, if “Also send them to this phone” is on).</span> " : ""}<span>The terrain class is worked out from the shape of the ground, like ATES (simple, challenging, complex): forest, cornices, glaciers and small features aren't seen.</span> ${inJapan(top.lat, top.lon) ? "" : `<span>Where an area has an official rating, it's on</span> <a href="https://avalanche.ca/planning/trip-planner" target="_blank" rel="noopener">Avalanche Canada's trip planner</a>. <span>The light follows Avalanche Canada's Avaluator chart: it's for planning, not a decision on the day.</span>`}</p>`;
     $("skWatch").addEventListener("click", () => {
       const list = watchList().filter((w) => w.k !== k);
       if (on && window.tfAccount && window.tfAccount.gone) window.tfAccount.gone("skiWatch", k);   // so the account doesn't bring it back
@@ -3751,7 +3778,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     }
     renderCond();
     const cw = $("skRcWatch");
-    if (cw) { cw.disabled = short && !on; cw.setAttribute("aria-pressed", String(on)); cw.innerHTML = `<span class="ic" aria-hidden="true">🔔</span>${on ? "Watching" : "Watch"}`; }
+    if (cw) { cw.disabled = short && !jpR && !on; cw.setAttribute("aria-pressed", String(on)); cw.innerHTML = `<span class="ic" aria-hidden="true">🔔</span>${on ? "Watching" : "Watch"}`; }
   }
 
   // The closest snow stations, under a route's or a hut's details.
@@ -4401,7 +4428,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if ((x1 - x0 + 1) * (y1 - y0 + 1) > 16) return;   // a long tour: its card asks for what it needs as before
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) dem(z, x, y).catch(() => {});
   }
-  function planChanged() {
+  function planChanged(now) {   // now: a switch tapped, not one of a run of points
     store.set("skiPlan", plan.pts);
     warmPlanDem();
     if (plan.noKeep && planKey() !== plan.noKeep) plan.noKeep = "";
@@ -4414,8 +4441,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const pts = plan.pts.slice();
       loadJs("ski-route").then(() => window.tfSkiRoute && window.tfSkiRoute.warm && window.tfSkiRoute.warm(pts)).catch(() => {});
       drawPlan(); renderPlan();
-      plan.timer = setTimeout(findSafe, 600);   // a quick run of taps works it out once
+      plan.timer = setTimeout(findSafe, now ? 0 : 600);   // a quick run of taps works it out once
       return;
+    }
+    // Points put down with Less exposed still off: the nearest terrain (about half a MB) starts coming now, so the switch
+    // finds most of it here (alex's recordings 2027-01-01: 3 to 26 s after the tap). Not with the phone's Data Saver on.
+    if (plan.on && plan.pts.length > 1 && !plan.safe && navigator.onLine && !(navigator.connection && navigator.connection.saveData)) {
+      const pts = plan.pts.slice(-2);
+      loadJs("ski-route").then(() => window.tfSkiRoute && window.tfSkiRoute.warm && window.tfSkiRoute.warm(pts, true)).catch(() => {});
     }
     if (plan.pts.length < 2) { plan.run++; plan.wait = ""; }
     drawPlan();
@@ -4515,6 +4548,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   }
   async function findSafe() {
     const my = ++plan.run, pts = plan.pts.slice(), key = planKey();
+    let t0 = Date.now();   // from the tap to the way drawn, without the time spent reading the risk sheet (usage page)
     const say = (t) => { if (my === plan.run) { plan.wait = t; renderPlan(); } };
     // The route finder, the forecast and the weather start coming now, while the risk sheet is read (they were one
     // after the other after it: ~1.5 s on a phone before the search even started).
@@ -4522,6 +4556,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     jsP.catch(() => {}); avP.catch(() => {}); wxP.catch(() => {});
     // The person accepts once that the tour and its risks are theirs (risk.js); Cancel leaves the points, no way.
     if (window.tfRiskOk && !(await window.tfRiskOk("avy"))) { if (my === plan.run) { plan.wait = ""; renderPlan(); } return; }
+    if (Date.now() - t0 > 500) t0 = Date.now();
     say("Finding a less exposed way…");
     try {
       await jsP;
@@ -4533,6 +4568,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       if (my !== plan.run) return;
       if (out.fail) { plan.wait = ""; plan.fail = out.fail; plan.failAt = out; drawPlan(); renderPlan(); return; }
       gotSafe(out, key);
+      if (window.tfUse) window.tfUse("speed", "less exposed", Date.now() - t0);
     } catch (e) {
       if (my !== plan.run) return;
       plan.wait = ""; plan.fail = "net"; drawPlan(); renderPlan();
@@ -4677,7 +4713,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   function setSafe(on) {
     plan.safe = on; store.set("skiSafe", on);
     if (!on) { plan.run++; plan.wait = ""; plan.fail = ""; }
-    planChanged();
+    planChanged(true);
   }
   const pct = (a, b) => Math.round((a / Math.max(1, b)) * 100);
   // Point names, the same on the map and in the list: Start, Point 1, Point 2 ... End (short: Start, 1, 2 ... End).
@@ -4907,12 +4943,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // ---------- Go: where do you start? ----------
   // The card's Go asks where you start (alex 2026-12-04). s: { r, group, title } of the line on the card.
   function fromHtml(el, r, group, title, goNow) {
-    const s = { r, group, title };
+    const s = el.tfFrom = { r, group, title, goNow };   // (kept up to date when the card is drawn again)
     el.innerHTML = `<p class="sk-from-h">Where do you start?</p>
       <div class="sk-from-row"><button type="button" data-from="me">◎ Where I am</button><button type="button" data-from="tap">📍 Tap the map</button></div>
       <div class="sk-from-find"></div>
       <p class="sk-note">A start you tap or search goes in Plan a tour with ${esc(title)} after it, joined by a straight line between the points. Less exposed there draws a way over the terrain instead (an estimate).</p>`;
-    el.querySelector("[data-from=me]").addEventListener("click", () => { el.hidden = true; goNow(); });
+    el.querySelector("[data-from=me]").addEventListener("click", () => { el.hidden = true; s.goNow(); });
     el.querySelector("[data-from=tap]").addEventListener("click", () => { if (!okToReplace()) return; el.hidden = true; startPick(s); });
     const slot = el.querySelector(".sk-from-find");
     if (!window.tfPlaceSearch) { slot.remove(); return; }
@@ -5097,7 +5133,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // Each fact once (alex's recording 2026-12-29: the band's rating, the slope and the terrain class each showed twice):
     // the rating is in the days' row below, the slope and class in the boxes above, the stripes' reason at the top.
     // The light: this band's rating, or on Challenging or Complex ground the day's highest (chartOf).
-    const cd = r ? chartOf({ r, band, all: T.dangerIn(d, bands, g.e, g.e).all }, cls.c) : null, li = cd ? T.light(cd.r, cls.c) : -1;
+    const cd = r ? chartOf({ r, band, all: T.dangerIn(d, bands, g.e, g.e).all }, cls.c) : null, li = cd && !noLight(a) ? T.light(cd.r, cls.c) : -1;
     // A bulletin without the day shown on the map (it starts on another day): said, never another day's rating.
     if (!d) html += `<p>This bulletin has no rating for ${esc(weekday(dayDate))}.</p>`;
     const when = d && d.date && d.date !== fcDay(f) ? `on ${d.label || d.date}` : "today";   // the day shown may be tomorrow
@@ -5205,7 +5241,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const n = $("skVisNote"), at = window.tfAsOf ? window.tfAsOf(v.at) : "";
       if (!n) return;
       n.innerHTML = `<div class="sk-viskey">${Object.keys(VIS).filter((k) => got.includes(k)).map((k) => `<div>${pic(k, 26)}<span><b>${VIS[k][0]}</b>${VIS[k][1]}</span></div>`).join("")}</div>
-        <p class="sk-note"><span>Visibility: an estimate for 8 am to 4 pm, up to 5 days ahead, from forecast cloud elevations</span> <span>(Open-Meteo${at ? `, read ${esc(at)}` : ""}).</span></p>`;
+        <p class="sk-note"><span>Visibility: an estimate for 8 a.m. to 4 p.m., up to 5 days ahead, from forecast cloud elevations</span> <span>(Open-Meteo${at ? `, read ${esc(at)}` : ""}).</span></p>`;
       n.hidden = false;
     }, drop);
   }
@@ -5264,6 +5300,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   const shutHere = (lat, lon) => (window.tfUphill && window.tfUphill.spotSlot ? window.tfUphill.spotSlot(lat, lon) : "");   // a resort's closed area here leads the card
   async function showSpot(lat, lon) {
     const seq = ++spotSeq, el = $("skSpot");
+    const ground = spotGround(lat, lon);   // asked first: drawing the card takes up to half a second on a phone
+    ground.catch(() => {});
     spot = { lat, lon, g: null, cls: null };
     spotLayer.clearLayers();
     spotLayer.addLayer(L.circleMarker([lat, lon], { radius: 9, color: "#fff", weight: 3, fillColor: "#e8590c", fillOpacity: 1, interactive: false }));
@@ -5284,6 +5322,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const fill = (id, html) => { if (live() && $(id)) $(id).innerHTML = html; };
     if (!avy && !example) loadAvy();
     if (!snow && !snowErr) loadSnow();
+    // Rapid taps around the map ask Open-Meteo once, for the spot they stop on.
+    const still = new Promise((ok) => setTimeout(ok, 400));
     // On a glacier (glaciers.js, guarded: it loads with Skiing's extras): its line as soon as its square is in.
     const gl = window.tfGlaciers;
     // With the terrain facts under it (which wait up to 1.2 s for it, as native 3D's card does): it came a second later
@@ -5296,7 +5336,22 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // (an older cached road-reports.js has no "hazard" kinds: it would offer road kinds here, so nothing shows then)
     if (rep) loadJs("road-reports").then(() => { const R = window.tfRoadReports; if (R && R.fill && R.KINDS && R.KINDS.crevasse && live() && rep.isConnected) R.fill(rep, { lat, lon, set: "hazard", isCurrent: live }); }).catch(() => {});
     let g;
-    try { g = await spotGround(lat, lon); } catch { glacIn.then((h) => fill("skSpotGlac", h)); fill("skSpotGround", `<p class="sk-note">Couldn't read the terrain here (no connection?).</p>`); return; }
+    try { g = await ground; } catch { glacIn.then((h) => fill("skSpotGlac", h)); fill("skSpotGround", `<p class="sk-note">Couldn't read the terrain here (no connection?).</p>`); return; }
+    // The weather is asked for as soon as the height is known, beside the rest of the card (it waited for the glacier line, the
+    // riders' reports and 0.4 s more, one after the other: the snow came after 3.3 s, 2027-01-01). Shown under the terrain facts.
+    still.then(() => {
+      if (!live()) return null;
+      const visP = window.tfClouds && window.tfClouds.days ? window.tfClouds.days(lat, lon, g.e, g.low) : null;   // asked with the weather, never holding it up
+      if (visP) visP.catch(() => {});
+      const show = (w) => glacWait.then(() => fill("skSpotSnow", spotSnowHtml(w, g)));
+      const wxIn = () => weather(lat, lon, g.e, true, show).then(async (w) => {
+        await show(w);
+        spotVis(visP, live, g.e);
+        wxLate(w, () => { if (live()) wxIn(); });
+      });
+      return wxIn().catch(() => fill("skSpotSnow", `<p class="sk-note">Couldn't load the weather here. Check your connection and try again.</p>`));
+    });
+    fill("skSpotSnow", `<p class="sk-note">Loading snow and weather…</p>`);
     await glacWait;
     if (!live()) return;
     glacIn.then((h) => fill("skSpotGlac", h));
@@ -5312,18 +5367,6 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     if (snow && !snow.stations.length) setTimeout(near, 1500);   // the stations file is still loading
     if (!minData) await loadMin();
     if (live()) fill("skSpotMin", `<details class="sk-fold"><summary>Avalanches reported by riders nearby</summary>${minHtml([{ lat, lon }])}</details>`);
-    fill("skSpotSnow", `<p class="sk-note">Loading snow and weather…</p>`);
-    // Rapid taps around the map ask Open-Meteo once, for the spot they stop on.
-    await new Promise((ok) => setTimeout(ok, 400));
-    if (!live()) return;
-    const visP = window.tfClouds && window.tfClouds.days ? window.tfClouds.days(lat, lon, g.e, g.low) : null;   // asked with the weather, never holding it up
-    if (visP) visP.catch(() => {});
-    const wxIn = () => weather(lat, lon, g.e, true, (w) => fill("skSpotSnow", spotSnowHtml(w, g))).then((w) => {
-      fill("skSpotSnow", spotSnowHtml(w, g));
-      spotVis(visP, live, g.e);
-      wxLate(w, () => { if (live()) wxIn(); });
-    });
-    wxIn().catch(() => fill("skSpotSnow", `<p class="sk-note">Couldn't load the weather here. Check your connection and try again.</p>`));
   }
   // The spot's slope, aspect, height and terrain estimate, with what they mean (the top of This spot).
   function spotGroundHtml(g, cls) {
@@ -6208,20 +6251,28 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // folded under "More".
   let avMore = false;
   // The avalanche weather on the card: at the alpine height of the forecast area in the middle of the map.
-  let cardWx = { key: "", html: "" };
+  let cardWx = { key: "", html: "", at: 0 }, wxLast = null;   // wxLast: the last reading shown { key, lat, lon, ele, area, at, html }
+  const WX_LIFE = 30 * 60000;   // as weatherRead's: an older one is read again, and never shown for another spot
   let wxOpen = false;
   function cardWeather(c, ele) {
     const lat = Math.round(c.lat * 10) / 10, lon = Math.round(c.lng * 10) / 10, key = `${lat},${lon},${ele}`;
     const opened = (h) => (wxOpen ? h.replace('<details class="av-wxd">', '<details class="av-wxd" open>') : h);
-    if (cardWx.key === key) return opened(cardWx.html);
-    cardWx = { key, html: `<p class="sk-note">Loading the avalanche weather…</p>` };
-    const put = (html) => { if (cardWx.key !== key) return; cardWx.html = html; const el = $("avWx"); if (el) el.innerHTML = opened(html); };
+    // The forecast area this spot is in, as known now: the bulletin can come in after the weather (then the kept reading is
+    // given its area, or the first move after opening would still blink to "Loading").
+    const areaId = () => (areaAt(c.lat, c.lng) || {}).id || "";
+    if (cardWx.key === key && Date.now() - cardWx.at < WX_LIFE) { if (wxLast && wxLast.key === key) wxLast.area = areaId(); return opened(cardWx.html); }
+    // The map moved a little: the last reading stays until the new one is in, and its title says it is the last spot's (it
+    // blinked back to "Loading" on every move, alex's recording 2027-01-01). Far away (over about 15 km), another forecast area or another height: loading, as before.
+    const area = areaId(), near = wxLast && Date.now() - wxLast.at < WX_LIFE && wxLast.ele === ele && wxLast.area === area && Math.hypot(wxLast.lat - lat, (wxLast.lon - lon) * Math.cos(lat * Math.PI / 180)) < 0.15;
+    const mine = cardWx = { key, at: Date.now(), html: near ? wxLast.html.replace("</summary>", ` <small class="av-wxold">map's last spot, reading the new one…</small></summary>`) : `<p class="sk-note">Loading the avalanche weather…</p>` };
+    const put = (html) => { if (cardWx !== mine) return; cardWx.html = html; const el = $("avWx"); if (el) el.innerHTML = opened(html); };
     // Folded under its title (alex 2026-11-11: keep the panel simple at first); the orange number says how many warning
     // signs are inside. The danger ratings above stay in view.
     const show = (w) => { const a = avyWeather(w, ele), n = a && a.signs ? a.signs.length : 0;
-      put(`<details class="av-wxd"><summary>Avalanche weather at ${fmtM(ele)}${n ? `<span class="av-wxn">${n}</span>` : ""}</summary>${signsHtml(a, ele)}${wxNote(w)}</details>`); };
-    weather(lat, lon, ele, false, show).then(show, () => put(""));
-    return cardWx.html;
+      put(`<details class="av-wxd"><summary>Avalanche weather at ${fmtM(ele)}${n ? `<span class="av-wxn">${n}</span>` : ""}</summary>${signsHtml(a, ele)}${wxNote(w)}${w.readAt && !(w.check && w.check.saved) ? `<p class="sk-note"><span>Weather read</span> <span>${esc(issuedAt(w.readAt))}</span></p>` : ""}</details>`);
+      if (cardWx === mine) wxLast = { key, lat, lon, ele, area: areaId(), at: w.readAt || Date.now(), html: cardWx.html }; };
+    weather(lat, lon, ele, false, show).then(show).catch(() => put(""));
+    return opened(cardWx.html);
   }
   $("avCard").addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("av-wxd")) wxOpen = e.target.open; }, true);
   function renderForecast() {
@@ -6954,6 +7005,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // tf:snowGrid2 since 2026-11-10 (the hours themselves, for the split by height); the old tf:snowGrid goes.
   // tf:snowGrid3 since the Skiing bug hunt 2026-12-10 (B2): the hours are now the middle of three models, and a grid
   // kept from before (one model's) must not be painted under the new key.
+  // Each point also keeps how many models gave it a value (n), which the key says; one kept without it is read again.
   const SNOW_KEEP_MS = 2 * 3600000, SNOW_SAVE = "tf:snowGrid3", SNOW_USE = "tf:snowUse";   // not synced settings
   try { localStorage.removeItem("tf:snowGrid"); localStorage.removeItem("tf:snowGrid2"); } catch {}
   // Skiing bug hunt 2026-12-10 (B2): the snow layers asked Open-Meteo with no model named, so every hour was one model's
@@ -7012,14 +7064,14 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   try {
     const now = Date.now();
     snowSent = (JSON.parse(localStorage.getItem(SNOW_USE)) || []).filter((x) => now - x[0] < 3600000);
-    for (const [k, e, w, at, t0, kf, xf] of JSON.parse(localStorage.getItem(SNOW_SAVE)) || []) if (now - at < SNOW_KEEP_MS) snowGrid.set(k, { e, w, at, t0, ...(kf ? { k: kf } : {}), ...(xf ? { x: xf } : {}) });
+    for (const [k, e, w, at, t0, kf, xf, n] of JSON.parse(localStorage.getItem(SNOW_SAVE)) || []) if (n && now - at < SNOW_KEEP_MS) snowGrid.set(k, { e, w, at, t0, n, ...(kf ? { k: kf } : {}), ...(xf ? { x: xf } : {}) });
   } catch {}
   const snowSave = () => {
     if (snowSaveT) return;
     snowSaveT = setTimeout(() => {
       snowSaveT = 0;
       const now = Date.now(), keep = [];
-      for (const [k, v] of snowGrid) if (!v.err && now - v.at < SNOW_KEEP_MS) keep.push([k, v.e, v.w, v.at, v.t0, v.k || 0, v.x || 0]);
+      for (const [k, v] of snowGrid) if (!v.err && now - v.at < SNOW_KEEP_MS) keep.push([k, v.e, v.w, v.at, v.t0, v.k || 0, v.x || 0, v.n || 1]);
       // Each point keeps its wet hours (about 20 numbers a rainy day), so fewer points fit than before: the latest 1,500.
       try { localStorage.setItem(SNOW_SAVE, JSON.stringify(keep.slice(-1500))); localStorage.setItem(SNOW_USE, JSON.stringify(snowSent)); } catch {}
     }, 3000);
@@ -7059,8 +7111,13 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const full = SNOW_PER_HOUR - used(3600000) <= 0, from = snowSent.find((x) => now - x[0] < (full ? 3600000 : 60000));
       snowLater(from ? Math.max(1000, from[0] + (full ? 3600000 : 60000) - now) : 1000);
     }
-    for (let s = 0; s < all.length; s += 100) {
-      const part = all.slice(s, s + 100);
+    // Places in Japan in calls of their own: a call names its models once for all its places, and one place outside (the
+    // sea off Hokkaido, Korea at the edge of a wide view) took Japan's own model away from the 99 others (V14).
+    const X = window.tfWx, jp = X && X.inJapan ? all.filter(([, p]) => X.inJapan(p.lat, p.lon)) : [];
+    const parts = [];
+    for (const g of jp.length ? [jp, all.filter((a) => !jp.includes(a))] : [all]) for (let s = 0; s < g.length; s += 100) parts.push(g.slice(s, s + 100));
+    let counted = false;   // the calls of one turn failing together (no signal for a second) count as one refusal
+    for (const part of parts) {
       snowSent.push([now, part.length]);
       fetch(snowUrl(`${WX}?latitude=${part.map(([, p]) => p.lat.toFixed(3)).join(",")}&longitude=${part.map(([, p]) => p.lon.toFixed(3)).join(",")}&hourly=precipitation,freezing_level_height,temperature_2m&past_hours=24&forecast_hours=73&timezone=GMT`))
         .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
@@ -7078,7 +7135,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
             }
             const t0 = h && h.time ? Date.parse(h.time[0] + "Z") : null;
             const fit = P.length > 1 ? snowFit(P, FZ, T, w) : null;
-            snowGrid.set(k, P.length ? { e: pt.elevation ?? null, w, at: Date.now(), t0, ...(fit || {}) } : { err: true, at: Date.now() });
+            // The models that gave any water amount here (a model can leave its list empty: the key then says fewer).
+            const n = P.filter((c) => c.some((x) => typeof x === "number" && isFinite(x))).length;
+            snowGrid.set(k, n ? { e: pt.elevation ?? null, w, at: Date.now(), t0, n, ...(fit || {}) } : { err: true, at: Date.now() });
             slFill(k);
             p.done.forEach((d) => d());
           });
@@ -7088,7 +7147,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
         .catch(() => {
           // Refused (too many this minute, hour or day) or no signal: asked again later, waiting longer after each
           // refusal in a row. The tiles already drew what they had (missing squares filled from around them).
-          const wait = [65000, 600000, 1800000][Math.min(2, snowRefused++)];
+          const wait = [65000, 600000, 1800000][Math.min(2, Math.max(0, counted ? snowRefused - 1 : snowRefused))];
+          if (!counted || !snowRefused) snowRefused++;
+          counted = true;
           snowPause = Math.max(snowPause, Date.now() + wait);
           part.forEach(([k, p]) => {
             if (++p.tries < SNOW_TRIES) { const w = snowAsk.get(k); if (w) w.done.push(...p.done); else snowAsk.set(k, p); return; }
@@ -7130,18 +7191,20 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   // A tile doesn't wait longer than SNOW_WAIT_MS (one Open-Meteo answer): a waiting tile holds one of the map's
   // download places, which the Winter photos need too. It waited 3 s before, and the ground filled in slower after
   // each move (alex's recording, 2026-10-29); it now draws the coarse grid or the points around meanwhile.
-  // When the points painted on screen were read: the oldest of them, 0 with none yet.
-  function snowReadAt() {
+  // The points painted on screen: when they were read (at: the oldest of them, 0 with none yet), and the fewest and most
+  // models that gave one a value (lo, hi).
+  function snowRead() {
+    const add = (o, v) => (o ? { at: Math.min(o.at, v.at), lo: Math.min(o.lo, v.n), hi: Math.max(o.hi, v.n) } : { at: v.at, lo: v.n, hi: v.n });
     const st = snowStep(map.getZoom()), b = map.getBounds().pad(0.05), now = Date.now();
-    let fine = 0, any = 0;   // (3D can paint another step than the flat map's zoom asks for)
+    let fine = null, any = null;   // (3D can paint another step than the flat map's zoom asks for)
     for (const [k, v] of snowGrid) {
       if (v.err || now - v.at >= SNOW_KEEP_MS) continue;
       const [s, i, j] = k.split("|").map(Number);
       if (!b.contains([i * s, j * s])) continue;
-      if (!any || v.at < any) any = v.at;
-      if (s === st && (!fine || v.at < fine)) fine = v.at;
+      any = add(any, v);
+      if (s === st) fine = add(fine, v);
     }
-    return fine || any;
+    return fine || any || { at: 0, lo: 0, hi: 0 };
   }
   let snowAgain = 0;
   const snowRedraw = () => { if (!snowAgain) snowAgain = setTimeout(() => { snowAgain = 0; snowVer++; snowLayersRedraw(); }, 700); };
@@ -7272,8 +7335,8 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     }
     return out;
   };
-  const snowAttr = 'Snow (estimate): middle value of 3 weather models through <a href="https://open-meteo.com/">Open-Meteo</a>, snow level: <a href="https://eccc-msc.github.io/open-data/">Environment and Climate Change Canada</a>';
-  const snowTint = (id, span, z) => paintedLayer(id, paintSnowBy(span), { z, minZoom: 6, maxNative: 10, ver: () => snowVer, attribution: snowAttr, attribution3d: "Snow (estimate): middle value of 3 weather models through Open-Meteo, snow level: Environment and Climate Change Canada" });
+  const snowAttr = 'Snow (estimate): middle value of up to 3 weather models through <a href="https://open-meteo.com/">Open-Meteo</a>, snow level: <a href="https://eccc-msc.github.io/open-data/">Environment and Climate Change Canada</a>';
+  const snowTint = (id, span, z) => paintedLayer(id, paintSnowBy(span), { z, minZoom: 6, maxNative: 10, ver: () => snowVer, attribution: snowAttr, attribution3d: "Snow (estimate): middle value of up to 3 weather models through Open-Meteo, snow level: Environment and Climate Change Canada" });
   const freshLayer = snowTint("skifresh", "f", 352);
   // Snow and rain forecast for the next 24 h, 2 days or 3 days (alex 2026-11-10: "can we add 24h and 2 days with the
   // same setting that we cant have more than one activated at the same time": they're ground colours, one at a time).
@@ -7339,8 +7402,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       const cm = SNOW_CM.map(([v, c], i) => [c, (imp ? inch(v, 2.54) : String(v)) + (i === SNOW_CM.length - 1 ? "+" : "")]);
       const mm = [[LOW, imp ? `<${inch(1, 25.4)}` : "<1"], [MIX, "mix"], ...RAIN_MM.map(([v, c], i) => [c, (imp ? inch(v, 25.4) : String(v)) + (i === RAIN_MM.length - 1 ? "+" : "")])];
       // When the painted forecast was read (rule: every condition says its source and how old it is; phone test 2026-12-25).
-      const readAt = SNOW_KEYS.some((k) => shown.has(k)) ? snowReadAt() : 0;
-      const src = `<span class="bt">${window.tfWx && window.tfWx.withModels ? "Estimate: middle of 3 models" : "Estimate: one model"} <span style="white-space:nowrap">(Open-Meteo)</span></span>${readAt ? `<span class="bt" data-snow-read><span>Weather read</span> <span>${esc(issuedAt(readAt))}</span></span>` : ""}</button>`;
+      const sr = SNOW_KEYS.some((k) => shown.has(k)) ? snowRead() : { at: 0 }, readAt = sr.at;
+      // Says how many models gave these colours: it said 3 even when one of them had nothing here (V15). None read yet: no count.
+      const srcTxt = !sr.hi ? "Estimate" : sr.hi === 1 ? "Estimate: one model" : sr.lo === sr.hi ? `Estimate: middle of ${sr.hi} models` : `Estimate: middle of ${sr.lo} to ${sr.hi} models`;
+      const src = `<span class="bt">${srcTxt} <span style="white-space:nowrap">(Open-Meteo)</span></span>${readAt ? `<span class="bt" data-snow-read><span>Weather read</span> <span>${esc(issuedAt(readAt))}</span></span>` : ""}</button>`;
       // Why This spot's Snow box can differ from the colours (alex's pick 2026-12-18, N15: moved here from This spot), once.
       // Only from zoom 9, where the snow tiles' points are 0.1° apart (snowStep); zoomed out they are far coarser.
       let blend = map.getZoom() < 9 ? "" : `<span class="bt">The map blends forecast points ${imp ? "4 to 7 mi" : "7 to 11 km"} apart; This spot shows the forecast for the spot itself.</span>`;
@@ -7778,7 +7843,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       await loadSki();
       if (!ski) return { routes: [], huts: [] };
       const b = L.latLng(c[0], c[1]).toBounds(maxKm * 2000), lim = maxKm * 1000;
-      await loadCanIdx(); await loadCanada(b);
+      // The terrain estimates too, 1.5 s at most (rated: false when they aren't in: Ask says so, not "none is Simple").
+      loadTerrain();
+      await Promise.all([loadCanIdx().then(() => loadCanada(b)), terrainOk ? null : Promise.race([terrainP, new Promise((ok) => setTimeout(ok, 1500))])]);
       const groups = new Map();
       for (const r of ski.routes || []) {
         if (!r.name || (types && !types.includes(r.type)) || !r.bounds || !b.intersects(r.bounds)) continue;
@@ -7795,7 +7862,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       }).filter((x) => x.d <= lim).sort((x, y) => x.d - y.d);
       const huts = (ski.huts || []).map((h) => ({ name: h.name || "Hut", kind: KIND[h.kind] || "Hut", lat: h.lat, lon: h.lon, d: ptAway(c[0], c[1], h) }))
         .filter((h) => h.d <= lim).sort((x, y) => x.d - y.d);
-      return { routes, huts };
+      return { routes, huts, rated: terrainOk };
     },
     showHut: async (lat, lon) => {
       if (sport !== "ski") setSport("ski");
@@ -8050,13 +8117,19 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
   window.tfLoadSport = loadSport;
   // A cabin trip (or a hike trip) starting tomorrow or under way: that sport's files load a few seconds after the app
   // opens, whatever the sport, so the trip's forecast and offline copy update by themselves (trip-core.js refreshAhead, alex 2026-11-11).
-  setTimeout(() => {
+  // Again when the account brings its trips (tf:settings-synced): one marked back or deleted on another device must lose
+  // the reminder set on this phone too, whatever sport is open (kept: its script wasn't loaded, so it still rang; alarms
+  // test 2027-01-02). tf:backSet:<sport>: the trips with a reminder set here (trip-core.js).
+  const tripSports = (synced) => {
     try {
       const today = new Date().toLocaleDateString("en-CA"), day = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("en-CA"); };
       // ...and a trip plan sent and not marked back (I'm back, trip-core.js), from 3 days before its return time to 3 days
       // after, so the I'm back reminder shows whatever sport is open.
       const back = (t) => { const pl = t.plan, o = pl && pl.sent && !pl.safe && pl.out ? new Date(pl.out).getTime() - Date.now() : NaN; return o > -3 * 864e5 && o < 3 * 864e5; };
-      const soon = (k) => (JSON.parse(localStorage.getItem("tf:" + k)) || []).some((t) => t && ((t.hut || t.camps || (t.lines || []).length) && t.date && day(t.date, -1) <= today && today <= day(t.date, t.nights || 0) || back(t)));
+      const list = (k) => JSON.parse(localStorage.getItem("tf:" + k)) || [], KIT = { skiTrips: "ski", hikeTrips: "hike", fishingTrips: "fish", huntTrips: "hunt", motoTrips: "moto", bikeTrips: "bike" };
+      // (a sync may also have moved a trip's dates: any sport with a reminder set here looks at its own)
+      const stale = (k) => (synced === true && list("backSet:" + KIT[k]).length > 0) || list("backSet:" + KIT[k]).some((id) => { const t = list(k).find((x) => x && x.id === id); return !t || !t.plan || t.plan.safe; });
+      const soon = (k) => stale(k) || list(k).some((t) => t && ((t.hut || t.camps || (t.lines || []).length) && t.date && day(t.date, -1) <= today && today <= day(t.date, t.nights || 0) || back(t)));
       if (soon("skiTrips")) loadSport("ski").catch(() => {});
       if (soon("hikeTrips")) loadSport("hike").catch(() => {});   // a hike trip (hike-trip.js) the same way
       if (soon("fishingTrips")) loadSport("fish").catch(() => {});   // and a fishing trip (fishing-trip.js)
@@ -8064,7 +8137,12 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       if (soon("motoTrips")) loadSport("moto").catch(() => {});   // and a moto trip (moto-trip.js)
       if (soon("bikeTrips")) loadSport("mtb").catch(() => {});   // and a bike trip (bike-trip.js)
     } catch (_) {}
-  }, 6000);
+  };
+  setTimeout(tripSports, 6000);
+  // A moto ride carried on with another sport open (the phone closed the app mid-ride): Adventure moto's script loads, for its check-in alarm.
+  const motoRide = () => { try { const R = window.tfRide; if (!window.tfMoto && R && R.riding() && R.sport && R.sport() === "moto" && (JSON.parse(localStorage.getItem("tf:motoSafe")) || {}).on) loadSport("moto").catch(() => {}); } catch (_) {} };
+  window.addEventListener("tf:ride", motoRide); setTimeout(motoRide, 3000);
+  window.addEventListener("tf:settings-synced", (e) => { if (Array.isArray(e.detail) && e.detail.some((k) => /Trips$/.test(k))) setTimeout(() => tripSports(true), 500); });
   window.tfLoadMoto = () => loadSport("moto");
   // A sport's scripts that didn't come (the signal dropped just as the sport was picked, 2026-11-27 tough conditions
   // test: the sport's panel stayed without its Today card and tools) are asked for again while that sport is still on:
@@ -8147,6 +8225,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     sportMenu.innerHTML = `<div class="spm-head">Sport</div>` + SPORTS.map((s) =>
       `<button type="button" role="radio" data-sport="${s}" aria-checked="false"><span aria-hidden="true">${line(SPORT_UI[s][0], 22)}</span>${SPORT_UI[s][1]}</button>`).join("") + `<div class="spm-head" hidden>All sports</div>`;
     tools.prepend(sportBtn, sportMenu);
+    const gap = document.getElementById("sportGap"); if (gap) gap.remove();
     const setOpen = (open) => {
       // The recent order again as it opens: the welcome can save the sports picked without a sport switch (the main one
       // already showing), and no switch redrew the menu (simpler first minutes, 2026-12-12).

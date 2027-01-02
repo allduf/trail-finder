@@ -2,6 +2,7 @@ name: All trails data
 
 # Every day, collect every MTB trail in the region (any age, with its shape) from OpenStreetMap into
 # data/mtb-<zone>.json, so the website can draw them all coloured by difficulty.
+# On time thanks to scripts/ci/clock.mjs, which starts this at the times below when GitHub doesn't.
 on:
   schedule:
     - cron: "41 */6 * * *"   # every 6 hours: each run does the zones built longest ago for 25 minutes
@@ -9,7 +10,7 @@ on:
 
 permissions:
   contents: write   # save the data files (site-data branch)
-  pages: write      # ask GitHub Pages to publish them
+  actions: write    # start "Publish website"
 
 concurrency:
   group: all-trails
@@ -37,6 +38,7 @@ jobs:
         if: github.ref_name == 'main'
         run: bash scripts/site-data.sh save "All trails data" 'data/mtb-*.json' 'data/heights-*.json' data/road-splits.json
       - name: Publish the website
+        if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent || echo "Pages will publish on its own."
+        run: gh workflow run pages.yml --ref main -R "$GITHUB_REPOSITORY" || echo "::warning::Couldn't start the website publish; the next one takes this data along."

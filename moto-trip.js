@@ -516,7 +516,7 @@
       return Object.assign(row, { code: dd.weather_code[i], hi: dd.temperature_2m_max[i], lo: dd.temperature_2m_min[i], rain: dd.precipitation_sum[i] || 0, snow: dd.snowfall_sum[i] || 0,
         pop: dd.precipitation_probability_max ? dd.precipitation_probability_max[i] : null, wind: dd.wind_speed_10m_max[i], gust: dd.wind_gusts_10m_max[i], sunset: dd.sunset[i] });
     });
-    return { snap: { at: Date.now(), rows, end } };
+    return { snap: { at: Date.now(), rows, end, tz: (got[kk(locs.at(-1))] || {}).timezone } };
   }
   const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
   const deg = (v) => (v == null ? "–" : `${Math.round(v) === 0 ? 0 : Math.round(v)}°`);
@@ -530,7 +530,7 @@
     }).join("");
     const far = v.rows.some((r) => r.code == null && v.end && r.date > v.end);
     return `<ul class="tp-days">${rows}</ul>
-      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(when(v.at))}</b> (no signal now). ` : v.at ? `Checked ${esc(when(v.at).replace(/\.$/, ""))}. ` : ""}Weather where you sleep, a weather model's estimate (Open-Meteo, the middle of three models)${far ? `, about two weeks ahead at most: come back closer to the trip` : ""}. Passes and high roads on the way can be colder, wetter and windier, with snow.</p>`;
+      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(when(v.at))}</b> (no signal now). ` : v.at ? `Checked ${esc(when(v.at).replace(/\.$/, ""))}. ` : ""}Weather where you sleep, a weather model's estimate (Open-Meteo, the middle of up to three models)${far ? `, about two weeks ahead at most: come back closer to the trip` : ""}. Passes and high roads on the way can be colder, wetter and windier, with snow.</p>`;
   }
 
   // ---------- packing list ----------
@@ -576,11 +576,11 @@
       ...(bikes.length ? [`Bikes: ${bikes.join("; ")}`] : []),
       ...(pl.car ? [`Plates / vehicle: ${pl.car}`] : []),
       ...(t.start ? [`Start: ${t.start.name}, ${ll(t.start.lat, t.start.lon)} ${link(t.start)}`] : []),
-      `First day: ${dayWord(t.date)}. Nights: ${t.nights}. Back by ${when(pl.out)}`,
+      `First day: ${dayWord(t.date)}. Nights: ${t.nights}. Back by ${pl.outW || when(pl.out)}`,
       ...(lines.length ? ["Routes:", ...lines.map((x, i) => `- Day ${i + 1}: ${x.name} (${Math.round(x.km)} km), from ${ll(x.ls[0][0][0], x.ls[0][0][1])}`)] : []),
       ...(stops.length ? ["Where we sleep:", ...stops.map((x) => `- ${x}`)] : []),
-      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a motorcycle trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
-        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a motorcycle trip. Read them this plan.`,
+      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a motorcycle trip. Read them this plan.${window.tfSOSFar ? `\n${window.tfSOSFar}` : ""}`
+        : `If you haven't heard from us by ${pl.helpW || when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a motorcycle trip. Read them this plan.`,
     ].join("\n");
   }
 

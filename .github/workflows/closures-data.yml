@@ -4,6 +4,7 @@ name: Closures and warnings data
 # Parks Canada (bulletins) into data/closures.json, for the "Closures and warnings" layer and the trail details
 # (closures.js), and BC's snowmobile closures and community watersheds into data/sled-zones.json and parks into data/sled-parks.json (sled-zones.js,
 # scripts/build-sled-zones.mjs). On a pull request that changes the script it only does a test run, without saving anything.
+# On time thanks to scripts/ci/clock.mjs, which starts this at the times below when GitHub doesn't.
 on:
   schedule:
     - cron: "17 1,7,13,19 * * *"
@@ -17,7 +18,7 @@ on:
 
 permissions:
   contents: write
-  pages: write
+  actions: write   # start "Publish website"
 
 concurrency:
   group: closures-data-${{ github.event_name }}
@@ -47,7 +48,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref_name == 'main'
         run: bash scripts/site-data.sh save "Closures and warnings data" data/closures.json data/sled-zones.json data/sled-parks.json data/webcam-ages.json
       - name: Publish the website
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent || echo "Pages will publish on its own."
+        run: gh workflow run pages.yml --ref main -R "$GITHUB_REPOSITORY" || echo "::warning::Couldn't start the website publish; the next one takes this data along."

@@ -1,0 +1,11 @@
+Sort: terrain class ⇅ ||| Tri : classe de terrain ⇅
+Terrain class order: Simple first, then Challenging, then Complex (estimates) ||| Par classe de terrain : Simple d'abord, puis Exigeant, puis Complexe (estimations)
+Terrain class order (Simple first), then nearest. Tap one for its details. ||| Par classe de terrain (Simple d'abord), puis les plus proches. Touchez-en un pour ses détails.
+The full bulletin: ||| Le bulletin complet :
+The bell tells you when the Japan Avalanche Network rates this tour's heights Considerable or more (and your phone too, if “Also send them to this phone” is on). ||| La cloche vous avertit quand le Japan Avalanche Network cote les altitudes de cette sortie à Considérable ou plus (et votre téléphone aussi, si « Les envoyer aussi à ce téléphone » est activé).
+Alerts in the bell when the danger rating on this tour's heights goes to Considerable or more ||| Alertes dans la cloche quand l'indice de danger aux altitudes de cette sortie passe à Considérable ou plus
+the Japan Avalanche Network's rating ||| indice du Japan Avalanche Network
+Skiing in Japan: spots, tours and tour alerts show only the Japan Avalanche Network's own danger rating and its link, with no light of ours made from it. ||| Ski au Japon : les points, les sorties et les alertes de sortie montrent seulement l'indice de danger du Japan Avalanche Network et son lien, sans feu de notre part tiré de cet indice.
+Each tour's card shows the Japan Avalanche Network's rating for its heights. ||| La fiche de chaque sortie montre l'indice du Japan Avalanche Network pour ses altitudes.
+Under 1 km: too short to estimate a terrain class from the terrain map. ||| Moins de 1 km : trop court pour estimer une classe de terrain à partir de la carte du relief.
+Under 0.62 mi: too short to estimate a terrain class from the terrain map. ||| Moins de 0,62 mi : trop court pour estimer une classe de terrain à partir de la carte du relief.

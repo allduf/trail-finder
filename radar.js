@@ -119,7 +119,7 @@
   const fcTime = (f) => (secOf(f) === "fc" ? fc.times[f - frames() - 1] : fc ? fc.end : 0);
   const dayTime = (t) => {
     const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString();
-    const clock = d.toLocaleTimeString("en-CA", { hour: "numeric" }).replace(/\s?([ap])\.?m\.?/i, " $1m");
+    const clock = d.toLocaleTimeString("en-CA", { hour: "numeric" });
     return `${today ? "Today" : d.toLocaleDateString("en-CA", { weekday: "short" })} ${clock}`;
   };
   const label = (f) => {
@@ -127,7 +127,7 @@
     if (fcN() && secOf(f) === "total") return "3-day total";
     if (!span) return "Now";
     const t = frameT(f), ago = Math.round((Date.now() / 1000 - t) / 60);
-    const clock = new Date(t * 1000).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\s?([ap])\.?m\.?/i, " $1m");
+    const clock = new Date(t * 1000).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
     return f >= frames() ? (ago <= 15 ? "Latest" : clock) : clock;
   };
   const agoText = () => { if (!span) return ""; const m = Math.round((Date.now() / 1000 - span.t1) / 60); return m <= 1 ? "a minute ago" : `${m} min ago`; };

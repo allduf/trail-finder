@@ -374,9 +374,10 @@
   const PIN_C = { bad: "#e5484d", rider: "#5c677d", "": "#f5a524" };
   const pinIcon = (cls, txt) => L.divIcon({ className: "", iconSize: [28, 28],
     html: window.tfPin ? window.tfPin(window.tfLine ? window.tfLine(txt, 16) : txt, { c: PIN_C[cls] || PIN_C[""], fg: cls ? "" : "#1d2420", size: "sm", cls: `cl-pin ${cls}` }) : `<span class="cl-pin-old">${txt}</span>` });
+  // html: written when the card opens, not for hundreds of pins at each sport switch.
   function add(id, ll, cls, txt, title, html) {
     if (pins.has(id)) return;
-    const m = L.marker(ll, { pane: "closures", icon: pinIcon(cls, txt), title, keyboard: false }).bindPopup(`<div class="road-pop cl-pop">${html}</div>`, { maxWidth: 300 });
+    const m = L.marker(ll, { pane: "closures", icon: pinIcon(cls, txt), title, keyboard: false }).bindPopup(() => `<div class="road-pop cl-pop">${html()}</div>`, { maxWidth: 300 });
     pins.set(id, m); layer.addLayer(m);
   }
   let riderAt = 0, riderBox = null;
@@ -387,7 +388,7 @@
     (data.ab || []).forEach((a) => {
       const bad = (a.trails || []).filter((r) => !/^open$/i.test(r.st || "")), closed = bad.filter((r) => /closed/i.test(r.st || ""));
       if (!a.c || (!bad.length && !(a.closures || []).length)) return;
-      add(`ab:${a.id}`, a.c, closed.length ? "bad" : "", "🚧", `Alberta Parks: ${a.name}`, `<h4>${esc(a.name)} (Alberta Parks)</h4>
+      add(`ab:${a.id}`, a.c, closed.length ? "bad" : "", "🚧", `Alberta Parks: ${a.name}`, () => `<h4>${esc(a.name)} (Alberta Parks)</h4>
         ${bad.length ? `<ul>${bad.map((r) => `<li><b>${esc(r.n)}</b>: ${esc(r.st)}${r.warn ? `<br><span class="muted">${esc(r.warn.slice(0, 160))}</span>` : ""}</li>`).join("")}</ul>` : ""}
         ${(a.closures || []).length ? `<p><b>Closures:</b></p><ul>${a.closures.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         <p class="src">${a.updated ? `Updated ${esc(a.updated)} · ` : ""}<a href="${esc(a.url)}" target="_blank" rel="noopener">Trail report</a></p>`);
@@ -396,14 +397,14 @@
     (data.bc || []).forEach((a) => a.parks.forEach((p) => { if (!byPark.has(p.name)) byPark.set(p.name, { p, list: [] }); byPark.get(p.name).list.push(a); }));
     byPark.forEach(({ p, list }) => {
       const bad = list.some((a) => a.closed || /closure|closed/i.test(a.type + " " + a.title));
-      add(`bc:${p.name}`, p.c, bad ? "bad" : "", "⚠", `BC Parks: ${p.name}`, `<h4>${esc(p.name)} (BC Parks)</h4><ul>${list.slice(0, 8).map((a) => `<li><b>${esc(a.title)}</b> <span class="muted">${esc(a.type)}${a.date ? ` · ${esc(ago(a.date))}` : ""}</span></li>`).join("")}</ul>
+      add(`bc:${p.name}`, p.c, bad ? "bad" : "", "⚠", `BC Parks: ${p.name}`, () => `<h4>${esc(p.name)} (BC Parks)</h4><ul>${list.slice(0, 8).map((a) => `<li><b>${esc(a.title)}</b> <span class="muted">${esc(a.type)}${a.date ? ` · ${esc(ago(a.date))}` : ""}</span></li>`).join("")}</ul>
         <p class="src"><a href="${esc(p.url)}" target="_blank" rel="noopener">Park page and advisories</a></p>`);
     });
-    onParks().forEach((p, park) => add(`on:${park}`, p.c, p.list.some((a) => a.closed) ? "bad" : "", "⚠", `Ontario Parks: ${park}`, `<h4>${esc(park)} (Ontario Parks)</h4><ul>${p.list.slice(0, 8).map((a) =>
+    onParks().forEach((p, park) => add(`on:${park}`, p.c, p.list.some((a) => a.closed) ? "bad" : "", "⚠", `Ontario Parks: ${park}`, () => `<h4>${esc(park)} (Ontario Parks)</h4><ul>${p.list.slice(0, 8).map((a) =>
       `<li>${esc(a.title)}</li>`).join("")}</ul><p class="src"><a href="https://www.ontarioparks.ca/alerts" target="_blank" rel="noopener">Ontario Parks alerts</a>${readAt("onAt") ? `<span>, checked ${esc(readAt("onAt"))}</span>` : ""}</p>`));
     pcPins().forEach(([park, ll]) => {
       const list = (data.pc || []).filter((b) => b.park === park);
-      if (list.length) add(`pc:${park}`, ll, "", "⚠", `Parks Canada: ${park}`, `<h4>${esc(park)}</h4><ul>${list.map((b) => `<li><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.title)}</a>${b.date ? ` <span class="muted">${esc(day(b.date))}</span>` : ""}</li>`).join("")}</ul><p class="src"><span>Parks Canada bulletins</span>${readAt("pcAt") ? `<span>, checked ${esc(readAt("pcAt"))}</span>` : ""}</p>`);
+      if (list.length) add(`pc:${park}`, ll, "", "⚠", `Parks Canada: ${park}`, () => `<h4>${esc(park)}</h4><ul>${list.map((b) => `<li><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.title)}</a>${b.date ? ` <span class="muted">${esc(day(b.date))}</span>` : ""}</li>`).join("")}</ul><p class="src"><span>Parks Canada bulletins</span>${readAt("pcAt") ? `<span>, checked ${esc(readAt("pcAt"))}</span>` : ""}</p>`);
     });
     if (!layer._map) layer.addTo(map);
     riders();
@@ -428,7 +429,7 @@
         .gte("lat", b.getSouth()).lte("lat", b.getNorth()).gte("lon", b.getWest()).lte("lon", b.getEast()).order("created_at", { ascending: false }).limit(200);
       if (error || !on || !ridersHere()) return;
       rows.forEach((r) => add(`r:${r.id}`, [r.lat, r.lon], "rider", r.condition === "closed" ? "🚧" : "🌲", `Rider report: ${r.condition === "closed" ? "closed" : "trees down"}`,
-        `<h4>${esc(r.trail_name || "A trail")}</h4><p><b>${r.condition === "closed" ? "Closed" : "Trees down"}</b>, says a rider ${esc(ago(r.created_at))}.</p>${r.note ? `<p>“${esc(r.note)}”</p>` : ""}`));
+        () => `<h4>${esc(r.trail_name || "A trail")}</h4><p><b>${r.condition === "closed" ? "Closed" : "Trees down"}</b>, says a rider ${esc(ago(r.created_at))}.</p>${r.note ? `<p>“${esc(r.note)}”</p>` : ""}`));
     } catch {}
   }
   map.on("moveend", () => { if (on) riders(); });

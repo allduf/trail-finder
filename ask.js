@@ -1172,8 +1172,18 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // Terrain class wanted: Simple (1) for easy, Challenging (2), Complex (3).
       const max = p.levels.length ? Math.max(...p.levels.map((l) => ({ green: 1, blue: 2, black: 3, dbl: 3 }[l]))) : 0;
       // An easy tour leaves out the ones mapped as advanced or harder, whatever their terrain class.
-      let routes = near.routes.filter((r) => (!max || !r.cls || r.cls <= max) && !(max === 1 && /advanced|expert|extreme|freeride/.test(r.diff)));
+      // One with no terrain estimate is not offered as Simple or Challenging (real questions 2027-01-02: "simple ski tour near
+      // Niseko" led with a Mount Yotei route, Complex on its own card): counted below, with a button to see them all.
+      // (Nordic and snowmobile trails never get a class, and with the estimates not loaded nothing is left out unsaid.)
+      const byCls = ["tour", "snowshoe"].includes(types[0]), late = max && max < 3 && byCls && near.rated === false;
+      // "backcountry gates at Niseko": the resort's own rule and its sources first, then only the tours through those gates
+      // (data/ski-areas.json "gate", "tours"; real questions 2027-01-02: it gave all 43 tours around).
+      const A = /\bgates?\b|barri[eè]re/.test(s) && types[0] === "tour" && window.tfSkiAreas && window.tfSkiAreas.gatesNear ? await window.tfSkiAreas.gatesNear(at.c, 15).catch(() => null) : null;
+      if (stale()) return;
+      const own = A ? near.routes.filter((r) => (A.tours || []).includes(r.id)) : [], base = own.length ? own : near.routes;
+      let routes = base.filter((r) => (!max || (r.cls ? r.cls <= max : max === 3 || !byCls)) && !(max === 1 && /advanced|expert|extreme|freeride/.test(r.diff)));
       if (p.km) routes = routes.filter((r) => r.km <= p.km * 1.3);
+      const gate = A ? `<div class="ask-gate"><p class="ask-note ask-warn" role="note">${esc(A.gate)}</p><p class="ask-note">Whether a gate is open today isn't in the app: the resort posts it.</p><button type="button" class="ask-act" data-gate>Access rules and sources: <span>${esc(A.name)}</span></button>${own.length ? `<p class="ask-note">Tours known to leave through these gates:</p>` : ""}</div>` : "";
       // The classics of the area first (data/ski-hand/ "hand:classic"; alex 2026-11-04: "kayoosh and joffre lake and
       // sholder is a classic in the duffys", missing under Steep Creek Forest Service Road and Chute 56).
       routes.sort((a, b) => (max ? (!a.cls) - (!b.cls) : 0) || (!a.classic) - (!b.classic) || a.d - b.d);
@@ -1181,17 +1191,20 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       const SHOW = 12;
       const rows = routes.map((r) => ({ title: (r.classic ? "★ " : "") + esc(r.name), sub: (r.classic ? "Classic · " : "") + `${r.pill ? r.pill + " · " : ""}${r.km >= 0.05 ? fmtKm(r.km) + " long · " : ""}${fmtKm(r.d / 1000)} away`,
         go: go(() => S.show(r.id, r.c)) }));
+      const inJp = at.c[0] > 24 && at.c[0] < 46.5 && at.c[1] > 122 && at.c[1] < 146.5;
       const avy = p.what === "avalanche" ? `<button type="button" class="ask-act" data-avy>⚠ Open the avalanche forecast ${at.you ? "here" : "for " + esc(at.name)}</button>
-        <p class="ask-note">${p.date !== localDay() ? `The forecast has the next days too: look for ${esc(dayName(p.date))}. ` : ""}The light on each tour follows the Avaluator chart: today's official avalanche rating with the tour's estimated terrain class.</p>` : "";
+        <p class="ask-note">${p.date !== localDay() && !inJp ? `The forecast has the next days too: look for ${esc(dayName(p.date))}. ` : ""}${inJp ? `${p.date !== localDay() ? "<span>The Japan Avalanche Network rates one day at a time: its bulletin names the day.</span> " : ""}<span>Each tour's card shows the Japan Avalanche Network's rating for its heights.</span>` : "The light on each tour follows the Avaluator chart: today's official avalanche rating with the tour's estimated terrain class."}</p>` : "";
       const word = { tour: "ski tours", nordic: "Nordic trails", snowshoe: "snowshoe routes", snowmobile: "snowmobile trails" }[types[0]];
       // Few left after "simple" or "easy" (the Duffey is nearly all Challenging and Complex terrain): say so, and offer them all.
-      const allN = near.routes.length, fewNote = max && rows.length < 3 && allN > rows.length
-        ? `<p class="ask-note">Only ${rows.length || "none"} of the ${allN} ${word} here ${rows.length === 1 ? "is" : "are"} mapped as ${["", "Simple", "Challenging or easier", "Complex or easier"][max]} terrain.</p><button type="button" class="ask-more" data-all>Show all ${allN} ${word}</button>` : "";
-      out.innerHTML = avy + (rows.length ? `<h3>${rows.length} ${rows.length === 1 ? word.replace(/s$/, "").replace(/s (trail|route)$/, " $1") : word} ${at.region ? "around " : "near "}${esc(nearName(at))}</h3>
+      const allN = base.length, unk = max && max < 3 && byCls ? base.filter((r) => !r.cls).length : 0, fewNote = max && (rows.length < 3 || unk) && allN > rows.length
+        ? late ? `<p class="ask-note">The terrain estimates didn't load, so tours without one aren't in this list. Try again in a moment.</p><button type="button" class="ask-more" data-all>Show all ${allN} ${word}</button>` : `${rows.length < 3 ? `<p class="ask-note">${rows.length ? `Only ${rows.length}` : "None"} of the ${allN} ${word} here ${rows.length > 1 ? "are" : "is"} mapped as ${["", "Simple", "Challenging or easier", "Complex or easier"][max]} terrain.</p>` : ""}${unk ? `<p class="ask-note">No terrain estimate for ${unk} of the ${allN} ${word} here: not in this list.</p>` : ""}<button type="button" class="ask-more" data-all>Show all ${allN} ${word}</button>` : "";
+      out.innerHTML = gate + avy + (rows.length ? `<h3>${rows.length} ${rows.length === 1 ? word.replace(/s$/, "").replace(/s (trail|route)$/, " $1") : word} ${at.region ? "around " : "near "}${esc(nearName(at))}</h3>
         ${wider ? `<p class="ask-note">None within ${wider} km, so these go out to ${R} km.</p>` : ""}${listHtml(rows)}
         ${rows.length > SHOW ? `<button type="button" class="ask-more">Show all ${rows.length}</button>` : ""}
         ${fewNote}<p class="ask-note">Open maps can be wrong and no route is avalanche-safe: check the forecast before you go.</p>`
-        : `<p class="ask-note">No ${word} like that mapped within ${R} km of ${esc(nearName(at))}.</p>${fewNote}`);
+        : `${late && fewNote ? "" : `<p class="ask-note">No ${word} like that mapped within ${R} km of ${esc(nearName(at))}.</p>`}${fewNote}`);
+      const gb = out.querySelector("[data-gate]");
+      if (gb) gb.addEventListener("click", () => { close(); window.tfSkiAreas.open(A.id); });
       const allB = out.querySelector("[data-all]");
       if (allB) allB.addEventListener("click", () => { p.levels = []; p.km = 0; ANSWER.ski(p, at, out, stale); });
       wire(out, rows);

@@ -133,8 +133,8 @@
   R.push([new RegExp("^(.+) \\((campground|BC rec site|motel|hotel|guest house|hostel|cabin|place)(?:, " + AH2_D + " from the end of day (\\d+))?\\)$"), function (m, n, k, d, j) { return n + " (" + ah2lc(tw(k)) + (d ? ", à " + ah2n(d) + " de la fin du jour " + j : "") + ")"; }]);
   R.unshift([/^Saved forecast from (.+)$/, function (m, w) { return "Prévision enregistrée du " + ah2when(w); }]);
   // Before rules.js's general date rule, which read these as a date.
-  R.unshift([/^(\(no signal now\)\. |Checked (.+?)\. )?Weather where you sleep, a weather model's estimate \(Open-Meteo, the middle of three models\)(, about two weeks ahead at most: come back closer to the trip)?\. Passes and high roads on the way can be colder, wetter and windier, with snow\.$/, function (m, a, c, far) {
-    return (!a ? "" : c ? "Vérifié le " + ah2when(c) + ". " : "(pas de réseau en ce moment). ") + "Météo là où vous dormez, une estimation d'un modèle météo (Open-Meteo, la valeur du milieu de trois modèles)" + (far ? ", environ deux semaines à l'avance au plus : revenez plus près du voyage" : "") + ". Les cols et les routes en altitude en chemin peuvent être plus froids, plus mouillés et plus venteux, avec de la neige."; }]);
+  R.unshift([/^(\(no signal now\)\. |Checked (.+?)\. )?Weather where you sleep, a weather model's estimate \(Open-Meteo, the middle of up to three models\)(, about two weeks ahead at most: come back closer to the trip)?\. Passes and high roads on the way can be colder, wetter and windier, with snow\.$/, function (m, a, c, far) {
+    return (!a ? "" : c ? "Vérifié le " + ah2when(c) + ". " : "(pas de réseau en ce moment). ") + "Météo là où vous dormez, une estimation d'un modèle météo (Open-Meteo, la valeur du milieu de trois modèles au plus)" + (far ? ", environ deux semaines à l'avance au plus : revenez plus près du voyage" : "") + ". Les cols et les routes en altitude en chemin peuvent être plus froids, plus mouillés et plus venteux, avec de la neige."; }]);
   R.push([/^In your trip: (.+)$/, "Dans votre voyage : $1"]);
   R.push([/^(.+) for every night: change any night under Where you sleep\.$/, "$1 pour chaque nuit : changez n'importe quelle nuit sous Où vous dormez."]);
   // Directions (go-there.js)
@@ -147,7 +147,7 @@
     return "Depuis " + ah2clk(s) + ", " + (w ? "en attente de votre position… " : "dernier envoi il y a " + a + ". ") + "S'arrête d'elle-même à " + ah2clk(u) + (b ? ". De retour à " + ah2clk(b) : "") + "."; }]);
   R.push([/^overdue by (.+)$/, "en retard de $1"]);
   R.push([/^back by (.+)$/, function (m, h) { return "de retour à " + ah2clk(h); }]);
-  R.push([/^(\d{1,2}:\d\d [ap]m) \((\d+) h\)$/, function (m, h, n) { return ah2clk(h) + " (" + n + " h)"; }]);
+  R.push([/^(\d{1,2}:\d\d [ap]\.?m\.?) \((\d+) h\)$/, function (m, h, n) { return ah2clk(h) + " (" + n + " h)"; }]);
   R.push([/^Showing (\d+) people's live locations$/, "Affichage de la position en direct de $1 personnes"]);
   R.push([/^Showing (.+) live location$/, "Affichage de la position en direct de $1"]);
   R.push([/^(.+)'s group ride: see every rider on one map, and tap Join the group ride to show on it too:$/, "Sortie en groupe de $1 : voyez tous les motocyclistes sur une seule carte, et touchez Se joindre à la sortie en groupe pour y apparaître aussi :"]);

@@ -612,7 +612,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     if (!host && selected && briOf(selected)) host = "player.brownrice.com";   // its last picture, kept as a blob
     if (!host) return;
     at.dataset.st = "1";
-    if (selected && ages && ages.old && ages.old[selected.id] && Date.now() - new Date(ages.t) < 2 * 864e5) { at.textContent = `This picture hadn't changed since ${day(new Date(ages.old[selected.id]))} when checked ${day(new Date(ages.t))}.`; return; }
+    if (selected && ages && ages.old && ages.old[selected.id] && Date.now() - new Date(ages.t) < 2 * 864e5) { at.textContent = `This picture hadn't changed since ${day(new Date(ages.old[selected.id]))} when checked ${day(new Date(ages.t)).replace(/\.$/, "")}.`; return; }
     at.textContent = loadedLine(host, im.src);
   }, true);
   dlg.addEventListener("error", (e) => {

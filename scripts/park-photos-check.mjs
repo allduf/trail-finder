@@ -24,5 +24,9 @@ if (!/<b>Cookies:<\/b>/.test(privacy) || !/<b>Témoins \(cookies\) :<\/b>/.test(
 // The page said "You can use all of it without an account" while saving maps offline asked for one (2026-12-28).
 if (/tfAccount\.require\(/.test(read("offline.js")) && !(/saving maps offline and posting for other riders \(reports, grades, photos, trails\) need a free one/.test(privacy) && /enregistrer des cartes hors ligne et publier pour les autres \(rapports, cotes, photos, sentiers\) en demandent un/.test(privacy)))
   bad.push("privacy.html doesn't say that saving maps offline needs a free account (English and French)");
+// The page said a trip's return time stays on the phone even when signed in, while trips are saved to the account
+// (alarms test 2027-01-02, alex: correct the sentence).
+if (/"hikeTrips"/.test(read("account.js")) && !(/time to call for help\) is kept with the trip: on your phone and, if you're signed in, in your account/.test(privacy) && /est gardé avec le voyage : sur votre téléphone et, si vous êtes connecté, dans votre compte/.test(privacy)))
+  bad.push("privacy.html doesn't say that a trip's plan is saved to the account (English and French)");
 if (bad.length) { console.error(`Park photos and privacy page: ${bad.length} problem(s):\n  ${bad.slice(0, 20).join("\n  ")}`); process.exit(1); }
 console.log(`Park photos: ${info.photos.length} links, no pictures. Privacy page names the visit count, webcam players and cookies.`);

@@ -8,7 +8,7 @@
     var ASP = { north: "nord", northeast: "nord-est", east: "est", southeast: "sud-est", south: "sud", southwest: "sud-ouest", west: "ouest", northwest: "nord-ouest" };
     var TER = { Simple: "simple", Challenging: "exigeant", Complex: "complexe" };
     var nb = function (x) { return String(x).replace(/(\d),(\d{3})/g, "$1 $2"); };
-    var hr = function (x) { return x.replace(/(\d+) ([ap]m)/gi, function (q, n, a) { return (+n % 12 + (a.toLowerCase() === "pm" ? 12 : 0)) + " h"; }); };
+    var hr = function (x) { return x.replace(/(\d+) ([ap])(?:m\b|\.m\.?)/gi, function (q, n, a) { return (+n % 12 + (a.toLowerCase() === "p" ? 12 : 0)) + " h"; }); };
     var span = function (w) { return w === "all day" ? "toute la journée" : w === "part of the day" ? "une partie de la journée" : "de " + hr(w).replace(" to ", " à "); };
     var c8 = function (x) { return x.replace(/W/g, "O"); };
     var who = function (w) { return w === "Parks Canada" ? "Parcs Canada" : /Japan/.test(w) ? (/^[Tt]he /.test(w) ? "le Japan Avalanche Network" : "Japan Avalanche Network") : w; };
@@ -25,15 +25,15 @@
   R.push([/^at the top \((.+)\) \/ bottom$/, function (m, h) { return "au sommet (" + S3.nb(h) + ") / en bas"; }]);
   R.push([/^(Light wind|Breezy|Windy|Very windy): (\S+ (?:km\/h|mph)) ([NESW]{1,2}), gusts (\d+)$/, function (m, w, s, d, g) { return { "Light wind": "Vent faible", Breezy: "Brise", Windy: "Venteux", "Very windy": "Très venteux" }[w] + " : " + s + " " + S3.c8(d) + ", rafales " + g; }]);
   R.push([/^(\S+ (?:cm|in|mm)) of (snow up high|rain at the top|rain low down)$/, function (m, n, w) { return n + " " + { "snow up high": "de neige en altitude", "rain at the top": "de pluie au sommet", "rain low down": "de pluie en bas" }[w]; }]);
-  R.push([/^Likely (clear at the top|over a cloud sea) (all day|\d+ [ap]m to \d+ [ap]m)(, cloud lower down)?\.$/, function (m, w, s, c) { return "Probablement " + (w === "clear at the top" ? "dégagé au sommet" : "au-dessus d'une mer de nuages") + " " + S3.span(s) + (c ? ", nuages plus bas" : "") + "."; }]);
-  R.push([/^Under the clouds (part of the day|\d+ [ap]m to \d+ [ap]m): bumps and drops are hard to see\.$/, function (m, s) { return "Sous les nuages " + S3.span(s) + " : les bosses et les creux sont difficiles à voir."; }]);
-  R.push([/^(\d+ [ap]m to \d+ [ap]m) at the top$/, function (m, s) { return S3.span(s) + " au sommet"; }]);
+  R.push([/^Likely (clear at the top|over a cloud sea) (all day|\d+ [ap]\.?m\.? to \d+ [ap]\.?m\.?)(, cloud lower down)?\.$/, function (m, w, s, c) { return "Probablement " + (w === "clear at the top" ? "dégagé au sommet" : "au-dessus d'une mer de nuages") + " " + S3.span(s) + (c ? ", nuages plus bas" : "") + "."; }]);
+  R.push([/^Under the clouds (part of the day|\d+ [ap]\.?m\.? to \d+ [ap]\.?m\.?): bumps and drops are hard to see\.$/, function (m, s) { return "Sous les nuages " + S3.span(s) + " : les bosses et les creux sont difficiles à voir."; }]);
+  R.push([/^(\d+ [ap]\.?m\.? to \d+ [ap]\.?m\.?) at the top$/, function (m, s) { return S3.span(s) + " au sommet"; }]);
   R.push([/^Fresh powder: (\S+ (?:cm|in)) since it last thawed$/, "Poudreuse fraîche : $1 depuis le dernier dégel"]);
   R.push([/^(.+); wet or crusty low down$/, function (m, s) { return tt(s) + "; mouillée ou croûtée plus bas"; }]);
   R.push([/^(\S+ (?:cm|in)) (new|that day|in 3 days|in the 3 days before|more in the next day)$/, function (m, n, w) { return n + " " + { "new": "de neige fraîche", "that day": "ce jour-là", "in 3 days": "en 3 jours", "in the 3 days before": "dans les 3 jours avant", "more in the next day": "de plus dans la prochaine journée" }[w]; }]);
   R.push([/^last 24 h at the top, (\S+ (?:cm|in)) in 3 days$/, "dernières 24 h au sommet, $1 en 3 jours"]);
   R.push([/^Station (.+), (\d{1,3}(?:[, ]\d{3})*(?:\.\d+)? (?:m|ft)): (.+) \((.+) in 24 h\)$/, function (m, n, e, d, p) { return "Station " + n + ", " + S3.nb(e) + " : " + d + " (" + p + " en 24 h)"; }]);
-  R.push([/^(.+), 8 am to 4 pm\. Model forecasts \(Open-Meteo\) and (Avalanche Canada|Avalanche Québec|Parks Canada|Kananaskis|the Japan Avalanche Network); the snow surface is a guess from the last 3 days' weather\. Tap a box for the details\.$/, function (m, d, w) {
+  R.push([/^(.+), 8 a\.?m\.? to 4 p\.?m\.? Model forecasts \(Open-Meteo\) and (Avalanche Canada|Avalanche Québec|Parks Canada|Kananaskis|the Japan Avalanche Network); the snow surface is a guess from the last 3 days' weather\. Tap a box for the details\.$/, function (m, d, w) {
     return S3.day(d) + ", de 8 h à 16 h. Prévisions des modèles (Open-Meteo) et " + S3.who(w) + "; l'état de la surface de la neige est une supposition d'après la météo des 3 derniers jours. Touchez une case pour les détails."; }]);
   R.unshift([/^Rain on snow: about (\S+ (?:mm|in)) of rain at (.+)\. Wet slides get more likely, and a crust can form after\.?$/, function (m, r, h) { return "Pluie sur la neige : environ " + r + " de pluie à " + S3.nb(h) + ". Les coulées humides deviennent plus probables, et une croûte peut se former ensuite."; }]);
   R.push([/^(\d[\d,]*) ha: mapped as an area \(a bowl or zone\), not a line to follow$/, function (m, n) { return S3.nb(n) + " ha : cartographié comme une zone (une cuvette ou un secteur), pas une ligne à suivre"; }]);
@@ -146,9 +146,9 @@
   var views = function (s) {
     return s.replace(/^\. Likely views in daylight \(forecast\): ?/, ". Vues probables de jour (prévision) : ")
       .replace(/\bclear (?=now|Mon|Tue|Wed|Thu|Fri|Sat|Sun)/g, "dégagé ")
-      .replace(/\b(now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d+ [ap]m) to (\d+ [ap]m)/gi, function (m, d, a, b) { return (d === "now" ? "maintenant" : S3.day(d)) + " de " + S3.hr(a) + " à " + S3.hr(b); });
+      .replace(/\b(now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d+ [ap](?:m\b|\.m\.)) to (\d+ [ap](?:m\b|\.m\.))/gi, function (m, d, a, b) { return (d === "now" ? "maintenant" : S3.day(d)) + " de " + S3.hr(a) + " à " + S3.hr(b); }) + (/p\.m\.$|a\.m\.$/.test(s) ? "." : "");   // the sentence's own period
   };
-  R.push([/^(?:\. Likely views in daylight \(forecast\): ?)?(?:; )?(?:clear )?(?:now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [ap]m to \d+ [ap]m(?:(?:; (?:clear )?(?:now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [ap]m to \d+ [ap]m)*)(?:;|\.)?$/i, views]);
+  R.push([/^(?:\. Likely views in daylight \(forecast\): ?)?(?:; )?(?:clear )?(?:now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [ap]\.?m\.? to \d+ [ap]\.?m\.?(?:(?:; (?:clear )?(?:now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [ap]\.?m\.? to \d+ [ap]\.?m\.?)*)(?:;|\.)?$/i, views]);
   R.push([/^\. Likely views in daylight \(forecast\):$/, ". Vues probables de jour (prévision) :"]);
   R.unshift([/^\. No clear daylight hours (here|at .+) in the forecast for the next 3 days\.$/, function (m, w) { return ". Aucune heure de jour dégagée " + (w === "here" ? "ici" : w === "at the top" ? "au sommet" : "à " + tt(w.slice(3))) + " dans la prévision des 3 prochains jours."; }]);
   R.push([/^Run by (.+?)(\.?)$/, "Géré par $1$2"]);

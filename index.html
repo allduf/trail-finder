@@ -102,6 +102,20 @@ window.tfPhotosRow = function () { return '<button type="button" class="hub-card
 </head>
 <body>
 <title>Trail Finder</title>
+<script>
+// What is showing, as classes on <html>: "on-layers" while Layers is open, and so on. Styles that depend on it use these,
+// never body:has(...) or .mapwrap:has(... :not([hidden])): with those, the browser worked out the style of the whole page
+// again for every little thing added or hidden anywhere (12 ms each time on a fast computer, in every sport, 2027-01-01;
+// scripts/sweep/check.mjs fails on it). Not on the body: native-pins.js works its pins' looks out again when that changes.
+(() => {
+  const ON = { "on-layers": "#layersMenu", "on-skspot": "#skSpot", "on-clbar": ".cl-bar", "on-sunbar": ".sun-bar", "on-planbar": ".sk-planbar", "on-lvbar": ".lv-bar", "on-offnote": ".off-here-note" };
+  const ANY = Object.values(ON).join(), body = document.body;
+  const set = () => { for (const c in ON) document.documentElement.classList.toggle(c, !![...document.querySelectorAll(ON[c])].find((e) => !e.hidden)); };
+  const has = (l) => [...l].some((n) => n.nodeType === 1 && (n.matches(ANY) || n.querySelector(ANY)));
+  new MutationObserver((list) => { if (list.some((m) => (m.type === "attributes" ? m.target.matches(ANY) : has(m.addedNodes) || has(m.removedNodes)))) set(); })
+    .observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+})();
+</script>
 <!-- The map pictures' servers: connect while the page is still loading, so the first pictures don't wait for it. -->
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="preconnect" href="https://ibasemaps-api.arcgis.com">
@@ -966,6 +980,7 @@ label.toggle.t-off .sw { background: var(--fg); }
 .legend li { display: flex; align-items: center; gap: 7px; }
 .legend i { width: 24px; height: 5px; border-radius: 3px; flex: none; }
 .legend .lg-sub { font-weight: 700; margin-top: 4px; }
+.legend .lg-busy:not(:empty) { display: block; font-size: .68rem; font-weight: 600; line-height: 1.2; color: var(--muted); }
 .legend .lg-note { margin: 5px 0 0; color: var(--muted); font-size: .74rem; line-height: 1.3; }
 .unmarked-tag { display: inline-block; font-size: .72rem; font-weight: 600; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); vertical-align: 1px; }
 .unoff-tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 0 6px; border-radius: 4px; border: 1px dashed currentColor; color: var(--fg); vertical-align: 1px; }
@@ -1338,6 +1353,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
 #map { position: absolute; inset: 0; background: var(--map-ground); background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 48px 48px; }
 .map-actions { position: absolute; z-index: 500; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
 .map-tools { position: absolute; z-index: 500; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+#sportGap { display: none; }
 .map-tools #satBtn.on { background: var(--fg); border-color: var(--fg); color: var(--panel); }
 .mapwrap.is3d #satBtn { display: none; }
 .map-tools #locate.on { background: #2b7de9; border-color: #2b7de9; color: #fff; }
@@ -1489,6 +1505,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
     position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     width: 58px; min-width: 58px; height: 52px; min-height: 52px; padding: 4px 2px; border-radius: 14px; font-size: 0; line-height: 1;
   }
+  body .map-tools #sportGap { display: block; order: -1; width: 58px; min-width: 58px; height: 52px; min-height: 52px; padding: 0; border-radius: 14px; opacity: 1; }
   body .map-tools #sportMapBtn .spb-i { font-size: 1.3rem; }
   body .map-tools #sportMapBtn .spb-l, body .map-tools #layersBtn > span:not(.layers-n), html body.sport-alt .map-tools #layersBtn > span:not(.layers-n),
   body .map-tools #btn3d::after, body .map-tools #locate::after { display: block; font-size: .68rem; font-weight: 700; letter-spacing: .01em; line-height: 1.1; }
@@ -1514,7 +1531,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
   body .map-tools #locate::before { content: "◎"; font-size: 1.5rem; line-height: 1; }
   body .map-tools #locate::after { content: none !important; }   /* also over the French "Moi" (i18n engine.js) */
   /* hidden while Layers, the first tip, or the cloud or photo sliders (full-width bars at the same height) are open */
-  body .map-tools:has(#layersMenu:not([hidden])) #locate, body:has(.cl-bar:not([hidden])) .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
+  html.on-layers body .map-tools #locate, html.on-clbar body .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
 }
 </style>
 
@@ -1528,6 +1545,8 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
       <button class="btn map-full-exit" id="fullExit" type="button">☰ Back to search</button>
     </div>
     <div class="map-tools">
+      <!-- The sport button's place until winter.js puts it here: without it the row jumped sideways as the app opened. -->
+      <button type="button" id="sportGap" tabindex="-1" aria-hidden="true" disabled></button>
       <button id="layersBtn" class="layers-btn" type="button" aria-expanded="false" aria-controls="layersMenu"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2.5 8 12 13l9.5-5z M2.5 12 12 17l9.5-5 M2.5 16 12 21l9.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Layers</span><span class="layers-n" id="layersN"></span></button>
       <div class="layers-menu" id="layersMenu" role="group" aria-label="Map layers" hidden>
         <div class="lm-top"><b>Layers</b><button type="button" id="lmClose" aria-label="Close layers">✕</button></div>
@@ -5344,10 +5363,46 @@ out body;`;
   // In Loam colours, read the loam for the All trails lines in view (zoomed in, so it's a few hundred spots at most),
   // then redraw only the zones whose trails got a new reading.
   const LOAM_MAP_ZOOM = 11;
+  // The Key in Loam colours says whose the soil and snow readings on the map are and when they were read, the oldest in
+  // view (rule 9; alex's recording 2027-01-01: the Key named its sources with no time).
+  // The cells of the coloured trails in view: every trail's from LOAM_MAP_ZOOM, and the list's own at any zoom.
+  const loamInView = () => {
+    const view = map.getBounds().pad(0.1), ks = new Set(), add = (t) => { const g = t.geom || [], m = g[Math.floor(g.length / 2)]; if (m && view.contains(m)) ks.add(cellOf(t)); };
+    if (map.getZoom() >= LOAM_MAP_ZOOM) allData.forEach((l) => l && l.forEach(add));
+    if (state.merged) state.merged.forEach(add);
+    return [...ks];
+  };
+  function keyReadTimes() {
+    const p = $("keyRead");
+    if (!p) return;
+    const on = state.colorBy === "loam", at = { soil: [], st: [], sr: [], ec: [], om: [] };
+    if (!on) { p.hidden = true; p.innerHTML = ""; return; }
+    if (!p.closest("details").open) return;   // worked out when the Key opens
+    loamInView().forEach((k) => {
+      const c = loamCells.get(k), t = c && c.lmi != null && (c.file || c.got);
+      if (!t) return;
+      at.soil.push(t);
+      const m = measuredAt(k), e = ecSnowOn(k) && ecTiles.get(ecTileOf(k));
+      if (snowMeasured(k)) m && m.at ? at.st.push(m.at) : at.sr.push(t);   // kept on this device: only its read time is known
+       else if (snowEc(k)) at.ec.push((e && e.got) || t); else at.om.push(t);
+    });
+    const line = (a, say) => a.length && `${say} ${window.tfAsOf(Math.min(...a))}`;
+    p.hidden = !at.soil.length;
+    p.innerHTML = [line(at.soil, "Soil: Open-Meteo, read"), line(at.st, "Snow: Environment Canada snow stations, measured"), line(at.sr, "Snow: Environment Canada snow stations, read"), line(at.ec, "Snow: Environment Canada snow analysis, read"),
+      line(at.om, `Snow: Open-Meteo snow depth${at.st.length + at.sr.length + at.ec.length ? " in places" : ""}, read`)].filter(Boolean).map((t) => `<span style="display:block">${esc(t)}</span>`).join("");
+  }
+  // While trails in view wait for their first reading they are plain grey: the Key's button says why (same recording).
+  let keyBusyT = 0;
+  function keyBusy(on) {
+    clearTimeout(keyBusyT);
+    const say = (t) => { const b = $("keyBusy"); if (b && b.textContent !== t) b.textContent = t; };
+    on = on && state.colorBy === "loam" && loamInView().some((k) => { const c = loamCells.get(k); return !c || c.lmi == null; });
+    if (on) keyBusyT = setTimeout(() => state.colorBy === "loam" && say("Reading…"), 200); else say("");
+  }
   let loamMapBusy = false, loamMapAgain = false;
   async function loamForView() {
-    if (state.colorBy !== "loam" || map.getZoom() < LOAM_MAP_ZOOM) return;
-    if (loamMapBusy) { loamMapAgain = true; return; }
+    if (state.colorBy !== "loam" || map.getZoom() < LOAM_MAP_ZOOM) { keyBusy(false); keyReadTimes(); return; }
+    if (loamMapBusy) { loamMapAgain = true; keyBusy(true); return; }
     const view = map.getBounds().pad(0.1), lists = [...allData.values()].filter(Boolean), byCell = new Map();
     lists.forEach((list) => list.forEach((w) => {
       const m = w.geom[Math.floor(w.geom.length / 2)];
@@ -5357,11 +5412,14 @@ out body;`;
       byCell.get(k).add(list);
     }));
     const need = staleCells([...byCell.keys()]), keys = [...byCell.keys()];
-    if (!keys.length) return;
+    keyBusy(need.length > 0);   // nothing due: a read that failed a moment ago is not "Reading…"
+    if (!need.length) keyReadTimes();
+    if (!keys.length) return keyBusy(false);
     loamMapBusy = true;
     let split = false;
     // The loam first (the lines get their colour), then what splits them along their length (conditions along a trail).
     try { if (need.length) await fetchLoamCells(need); } catch {}
+    keyBusy(loamMapAgain); keyReadTimes();   // moved meanwhile: the new view's turn comes next
     // Once the height files are here: the cells (and ends) of the trails in view that climb 50 m or more.
     const cellsOf = () => {
       const ks = new Set(), ends = new Set(), add = (t, lines, id) => {
@@ -5378,6 +5436,7 @@ out body;`;
     };
     try { split = await splitForView(cellsOf, view); } catch {}
     loamMapBusy = false;
+    keyReadTimes();   // the snow squares came in with the split
     if (state.colorBy !== "loam" || (!need.length && !split)) { if (loamMapAgain) { loamMapAgain = false; loamForView(); } return; }
     const redo = new Set();
     (split ? keys : need).forEach((k) => (byCell.get(k) || []).forEach((l) => redo.add(l)));
@@ -5406,7 +5465,7 @@ out body;`;
     loamBusy = true;
     await fetchLoamCells(staleCells(need));
     loamBusy = false;
-    render();
+    render(); keyReadTimes();
   }
   const loamFlight = new Map();
   // Ready-made readings (data/loam-now.json, scripts/build-loam-now.mjs, every 6 hours): a cell asked for the first time
@@ -5743,11 +5802,11 @@ out body;`;
     const frost = frostAt(h, i, fz, w.elevation), frozen = isFrozen(frost) && !snowy;
     // The freeze line now and each day at 7 am and 1 pm, with the trail's own heights to hold it against.
     const fzNow = fz && fz.t.get(h.time[i]), es = t && t.elev && t.elev.stats ? `${Math.round(t.elev.stats.min).toLocaleString("en-CA")} to ${Math.round(t.elev.stats.max).toLocaleString("en-CA")} m` : "";
-    const fzAt = (day, hh) => { const x = fz && fz.t.get(`${day}T${hh}:00`); return x ? `<span>${hh === "07" ? "7 am" : "1 pm"} ${esc(fzWord(x.m))}</span>` : ""; };
+    const fzAt = (day, hh) => { const x = fz && fz.t.get(`${day}T${hh}:00`); return x ? `<span>${hh === "07" ? "7 a.m." : "1 p.m."} ${esc(fzWord(x.m))}</span>` : ""; };
     const fzHtml = !fzNow ? "" : `<div class="lmi-fz"><p><b>${fzNow.m === Infinity ? "Ground likely not frozen below 3,000 m now" : fzNow.m === 0 ? "Ground likely frozen down to the valley now" : `Ground likely frozen above ${esc(fzWord(fzNow.m))} now`}</b>${fzNow.hi - fzNow.lo >= 100 ? ` <span>Models: ${fzNum(fzNow.lo)} to ${fzNum(fzNow.hi)} m</span>` : ""}</p>
       ${es ? `<p><span>This trail: ${es}</span>${(() => { const st = t.elev.stats, m = fzNow.m; return m === Infinity || st.min >= m ? (m === Infinity ? "" : `</p><p><span>All of it is above the freeze line.</span>`) : st.max < m ? `</p><p><span>All of it is below the freeze line.</span>` : `</p><p><span>Its upper part is above the freeze line.</span>`; })()}</p>` : Number.isFinite(w.elevation) ? `<p><span>Ground height of the weather model here: ${Math.round(w.elevation).toLocaleString("en-CA")} m</span></p>` : ""}
       <ul>${d.time.filter((day) => day >= today).map((day) => { const a = fzAt(day, "07"), b = fzAt(day, "13"); return a || b ? `<li><b>${day === today ? "Today" : esc(new Date(day + "T12:00").toLocaleDateString(undefined, { weekday: "short" }))}</b> ${[a, b].filter(Boolean).join(" · ")}</li>` : ""; }).join("")}</ul>
-      <p class="muted"><span>Freeze line: the height where the soil reaches 0°C, the middle of 3 weather models (${fzNow.per.map((p) => `${p.name} ${fzNum(p.h)} m`).join(", ")}). An estimate: shade, sun and snow change it on the ground.</span></p></div>`;
+      <p class="muted"><span>Freeze line: the height where the soil reaches 0°C, the middle of ${fzNow.per.length} weather models (${fzNow.per.map((p) => `${p.name} ${fzNum(p.h)} m`).join(", ")}). An estimate: shade, sun and snow change it on the ground.</span></p></div>`;
     const ahead = new Map(aheadDays.map((x) => [x.d, x.v])), aheadSnow = new Map(aheadDays.map((x) => [x.d, x.s])), aheadFrost = new Map(aheadDays.map((x) => [x.d, x.f]));
     const loamCell = (v, sn, f) => isSnowy(sn) ? `<td class="lmi-snow">${snowIc(13)} ${sn} cm</td>` : isFrozen(f) ? `<td class="lmi-frozen" title="Soil surface at or below 0°C (estimate)">Frozen</td>` : v == null ? "<td>–</td>" : `<td class="${isPrimeLoam(v) ? "lmi-prime" : ""}">${lmiDot(v)}${v}${isPrimeLoam(v) ? " <b>prime</b>" : ""}</td>`;
     const soon = aheadDays.find(primeDay), soonD = soon && [soon.d, soon.v];
@@ -5765,7 +5824,7 @@ out body;`;
       : snowAll ? `<p class="lmi-snowing">${snowIc(15)} <b>Likely under snow:</b> ${endsTxt || `about ${snow} cm on the ground here`} (${snowFrom}). The Loam index reads the soil under it, so it isn't prime loam until the snow melts.${(() => { const off = aheadDays.find((x) => !isSnowy(x.s)); return off ? ` Likely snow-free from about ${esc(dayName(off.d, today))}.` : ""; })()}</p>`
       : most != null && most >= SNOW_PATCH_CM ? `<p class="lmi-snowing">${snowIc(15)} Patches of snow likely: ${endsTxt || `about ${snow} cm here`} (${snowFrom}).</p>` : "";
     // Frozen ground: the soil model's surface temperature at this spot (frostAt). Snow says more, so it wins.
-    const frostNote = snowy ? "" : frozen ? `<p class="lmi-frost"><b>Ground likely frozen:</b> the soil surface is at or below 0°C here now (Open-Meteo soil temperature, an estimate). The Loam index counts frozen water as moisture, so it isn't prime loam while the ground is frozen.${(() => { const off = aheadDays.find((x) => !isFrozen(x.f) && x.f != null); return off ? ` <span>Above 0°C at 1 pm from about ${esc(dayName(off.d, today))}.</span>` : ""; })()}</p>`
+    const frostNote = snowy ? "" : frozen ? `<p class="lmi-frost"><b>Ground likely frozen:</b> the soil surface is at or below 0°C here now (Open-Meteo soil temperature, an estimate). The Loam index counts frozen water as moisture, so it isn't prime loam while the ground is frozen.${(() => { const off = aheadDays.find((x) => !isFrozen(x.f) && x.f != null); return off ? ` <span>Above 0°C at 1 p.m. from about ${esc(dayName(off.d, today))}.</span>` : ""; })()}</p>`
       : frost === 1 ? `<p class="lmi-frost">${esc(FROST_THAW)}</p>` : "";
     const days = d.time.map((day, k) => ({ day, k })).filter((x) => x.day >= today).map(({ day, k }) => {
       const [txt, ic] = wmo(d.weather_code[k]);
@@ -5795,7 +5854,7 @@ out body;`;
       })() : ""}
       ${snowNote}${frostNote}${fzHtml}
       ${lmi != null && (!isPrimeLoam(lmi) || snowy || frozen) && soonD ? `<p class="lmi-soon">${lmiDot(soonD[1])}Prime loam ${esc(dayName(soonD[0], today))} (${soonD[1]})</p>` : ""}
-      <table class="etable wx-days"><thead><tr><th>Day</th><th>Sky</th><th>High / low</th><th title="Rain, and the chance of rain">Rain</th><th title="Loam moisture index at 1 pm">Loam</th></tr></thead><tbody>${days}</tbody></table>
+      <table class="etable wx-days"><thead><tr><th>Day</th><th>Sky</th><th>High / low</th><th title="Rain, and the chance of rain">Rain</th><th title="Loam moisture index at 1 p.m.">Loam</th></tr></thead><tbody>${days}</tbody></table>
       ${window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml(w, { cls: "wx-check muted", noSaved: true }) : ""}<p class="wx-check muted"><span>Loam: Open-Meteo soil moisture (one model), adjusted for local ground (SoilGrids) and tuned by rider reports. An estimate.</span></p>`;
     // The method under one fold at the end (alex picked "Yes, fold them" 2026-12-09, MTB review U6): the number's key,
     // local ground and rider tuning, how the freeze line and the forecast are worked out. What stays open: the number,
@@ -7603,6 +7662,7 @@ out body;`;
     hubEl.hidden = !hubPage;
     if (hubPage) hubEl.innerHTML = hubHtml(hubPage);
     hubEl.dataset.page = hubPage;
+    readyTours();
     placeBorrowed();
     panelEl.classList.toggle("desk-hub", !!deskPage);
     panelEl.classList.toggle("desk-search", desk && top === "search");
@@ -7628,6 +7688,15 @@ out body;`;
       if (snap && snap !== "keep") snapTo(snap); else setSheetH(sheet.h);   // the peek follows the header that shows
     }
     syncTabbar(); syncHistory();
+  }
+  // The page with a My rides / My tours row (Saved) has that page loaded out of sight, a moment after it shows; let go with it.
+  let toursT = 0;
+  function readyTours() {
+    clearTimeout(toursT);
+    const O = window.tfOver, has = () => phoneMQ.matches && !hubEl.hidden && !!hubEl.querySelector('[data-hub="tours"]');
+    if (!O || !O.ready) return;
+    if (!has()) { O.cool(); return; }
+    toursT = setTimeout(() => { if (has()) O.ready("ride.html#rides"); }, 250);
   }
   function syncTabbar() {
     syncSportWords();
@@ -8748,6 +8817,9 @@ out body;`;
     cwfis: `${lnk("https://cwfis.cfs.nrcan.gc.ca/interactive-map", "CWFIS fire map")} and the local fire agency`,
   };
   const CWFIS_CITE = "Canadian Wildland Fire Information System (CWFIS), Natural Resources Canada, Canadian Forest Service";
+  // A source not read for a week: its kept areas are gone from the file (build-roads.mjs), which must not read as "none".
+  const fireGap = (f) => Object.values(f.readAt || {}).some((t) => Date.now() - Date.parse(t) > 6.5 * 864e5);
+  const fireAt = (x) => (x.at && window.tfAsOf ? ` · <span>as of ${esc(window.tfAsOf(Date.parse(x.at)))}</span>` : "");
   const fireWho = (x) => (x.src === "ab" ? "Alberta Wildfire fire" : x.src === "cwfis" ? `${FIRE_AGENCY[x.ag] || x.ag || "Agency"} fire` : "BC Wildfire Service fire");
   const FEAT_MIN_ZOOM = 13;
   const GATE = /^(gate|lift_gate|swing_gate|sliding_gate|chain|wicket_gate)$/, BLOCK = /^(block|jersey_barrier|log|debris|ditch|bollard|boulder|yes|fence|stile|kissing_gate)$/;
@@ -8893,8 +8965,8 @@ out body;`;
     // BC (fires.json) and the rest of Canada (fires-ca.json), each drawn as soon as it arrives.
     const add = (f, src) => {
       if (!f || f.v !== 1) return;
-      const tag = (list) => (list || []).map((x) => ({ src, ...x }));
-      fires = { at: fires.at || f.builtAt, fires: [...fires.fires, ...tag(f.fires)], perims: [...fires.perims, ...withRings(tag(f.perims))],
+      const tag = (list) => (list || []).map((x) => ({ src, at: f.builtAt, ...x }));   // its own at: kept from an earlier read, its source did not answer
+      fires = { at: fires.at || f.builtAt, gap: fires.gap || fireGap(f), fires: [...fires.fires, ...tag(f.fires)], perims: [...fires.perims, ...withRings(tag(f.perims))],
         restr: [...fires.restr, ...withRings(tag(f.restr))], evac: [...fires.evac, ...withRings(tag(f.evac))] };
       drawFires(); layerStats();
     };
@@ -8937,7 +9009,7 @@ out body;`;
     const fireIcon = (g) => fireIcons[g] || (fireIcons[g] = L.divIcon({ className: "", html: mapPin(FIRE_STYLE[g] || FIRE_STYLE.fire, "sm", "fire-pin"), iconSize: [28, 28] }));
     fires.fires.forEach((x) => { const g = fireStage(x.st), k = FIRE_STYLE[g] || FIRE_STYLE.fire; fireLayer.addLayer(L.marker([x.lat, x.lon], { icon: fireIcon(g), keyboard: false, title: k.label, zIndexOffset: g === "oc" ? -900 : -1000 })
       .bindPopup(`<div class="road-pop"><h4>${esc(k.label)}</h4><p><span class="st" style="color:${g === "uc" ? "#8a6d00" : (FIRE_STYLE[g] || FIRE_STYLE.fire).bg}">${esc(x.st || "Burning")}</span>${x.name ? " · " + esc(x.name) : ""}</p>
-      <p class="src">${esc(fireWho(x))} ${esc(x.n)}${x.ha ? ` · ${esc(x.ha)} ha` : ""}${x.d ? ` · ${x.src === "cwfis" ? "updated" : "started"} ${esc(x.d)}` : ""}${x.cause ? ` · ${esc(x.cause)}` : ""}${x.src === "cwfis" ? `, via ${CWFIS_CITE}` : ""}.
+      <p class="src">${esc(fireWho(x))} ${esc(x.n)}${x.ha ? ` · ${esc(x.ha)} ha` : ""}${x.d ? ` · ${x.src === "cwfis" ? "updated" : "started"} ${esc(x.d)}` : ""}${x.cause ? ` · ${esc(x.cause)}` : ""}${x.src === "cwfis" ? `, via ${CWFIS_CITE}` : ""}${fireAt(x)}.
       Check the ${FIRE_LINKS[x.src] || FIRE_LINKS.bc} for the latest.</p></div>`, { maxWidth: 280 })); });
   }
   function syncFiresBtn() {
@@ -9005,7 +9077,7 @@ out body;`;
       fires.fires.forEach((x) => { if (c.distanceTo([x.lat, x.lon]) <= FIRE_NEAR_KM * 1000) n[fireStage(x.st)]++; });
       const parts = [["oc", "out of control"], ["bh", "being held"], ["uc", "under control"], ["fire", "burning"]].filter(([g]) => n[g])
         .map(([g, t]) => [(FIRE_STYLE[g] || FIRE_STYLE.fire).bg, `${n[g]} ${t}`]);
-      fire = parts.length ? statLine([...parts, [null, `within ${FIRE_NEAR_KM} km`]]) : statLine([[null, `No active fires listed within ${FIRE_NEAR_KM} km`]]);
+      fire = parts.length ? statLine([...parts, [null, `within ${FIRE_NEAR_KM} km`]]) : statLine([[null, fires.gap ? "Some fire lists couldn't be read this week" : `No active fires listed within ${FIRE_NEAR_KM} km`]]);
     }
     if (fs.dataset.h !== fire) { fs.dataset.h = fire; fs.innerHTML = fire; }
   }
@@ -9013,7 +9085,7 @@ out body;`;
   $("firesBtn").addEventListener("click", () => {
     state.fires = !state.fires; store.set("fires", state.fires);
     syncFiresBtn(); loadFires(); drawFires(); renderKey();
-    if (state.fires && fires && fires.at && !fires.fires.length && !fires.perims.length && !fires.restr.length && !fires.evac.length) setStatus("The fire agencies' lists show no active wildfires or fire closures in the area right now.");
+    if (state.fires && fires && fires.at && !fires.gap && !fires.fires.length && !fires.perims.length && !fires.restr.length && !fires.evac.length) setStatus("The fire agencies' lists show no active wildfires or fire closures in the area right now.");
   });
   // A gate with no open/locked tag (about 140 near trails, fix list 2026-10-28): what the roads it sits on say. A road
   // through it closed to public vehicles (access=private, no...) means it's probably locked; one open to them
@@ -9128,17 +9200,17 @@ out body;`;
       const safeUrl = (u) => (/^https:\/\//.test(u || "") ? u : "");
       fires.evac.forEach((a) => { if (inRings(ll, a.rings)) out.push(`<p><span class="st">${esc(FIRE_STYLE[a.kind === "alert" ? "alert" : "order"].label)}</span>${a.n ? " · " + esc(a.n) : a.src === "ab" && a.st ? " · " + esc(a.st) : ""}<br><span class="src">${esc([a.who, a.d && "updated " + a.d].filter(Boolean).join(" · "))} · ${a.src === "ab"
         ? (safeUrl(a.url) ? lnk(esc(a.url), "the alert") + " · " : "") + lnk("https://www.emergencyalert.alberta.ca/", "Alberta Emergency Alert")
-        : lnk("https://www.emergencyinfobc.gov.bc.ca/", "EmergencyInfoBC")}</span></p>`); });
+        : lnk("https://www.emergencyinfobc.gov.bc.ca/", "EmergencyInfoBC")}${fireAt(a)}</span></p>`); });
       fires.restr.forEach((a) => {
         if (!inRings(ll, a.rings)) return;
-        if (a.src !== "ab") { out.push(`<p><span class="st">Area closed because of fire</span>${a.n ? " · " + esc(a.n) : ""}<br><span class="src">BC Wildfire Service area restriction${a.from ? " since " + esc(a.from) : ""}${a.d ? " · " + esc(a.d) : ""}${a.url ? ` · <a href="${esc(a.url)}" target="_blank" rel="noopener">order</a>` : ""}</span></p>`); return; }
+        if (a.src !== "ab") { out.push(`<p><span class="st">Area closed because of fire</span>${a.n ? " · " + esc(a.n) : ""}<br><span class="src">BC Wildfire Service area restriction${a.from ? " since " + esc(a.from) : ""}${a.d ? " · " + esc(a.d) : ""}${a.url ? ` · <a href="${esc(a.url)}" target="_blank" rel="noopener">order</a>` : ""}${fireAt(a)}</span></p>`); return; }
         const label = a.kind === "closed" ? "Forest area closed because of fire" : (FIRE_STYLE[a.kind] || FIRE_STYLE.restr).label.replace(" (Alberta)", "");
-        out.push(`<p><span class="st">${esc(label)}</span>${a.n ? " · " + esc(a.n) : ""}${a.d ? `<br>${esc(a.d)}` : ""}<br><span class="src">Alberta fire control order${a.from ? " since " + esc(a.from) : ""}${a.who && a.who !== a.n ? " · " + esc(a.who) : ""} · ${safeUrl(a.url) ? lnk(esc(a.url), "order") : lnk("https://www.albertafirebans.ca/", "Alberta fire bans")}</span></p>`);
+        out.push(`<p><span class="st">${esc(label)}</span>${a.n ? " · " + esc(a.n) : ""}${a.d ? `<br>${esc(a.d)}` : ""}<br><span class="src">Alberta fire control order${a.from ? " since " + esc(a.from) : ""}${a.who && a.who !== a.n ? " · " + esc(a.who) : ""} · ${safeUrl(a.url) ? lnk(esc(a.url), "order") : lnk("https://www.albertafirebans.ca/", "Alberta fire bans")}${fireAt(a)}</span></p>`);
       });
       fires.perims.forEach((p) => {
         if (!inRings(ll, p.rings)) return;
-        if (p.src === "m3") out.push(`<p><span class="st">${esc(FIRE_STYLE.m3.label)}</span>${p.ha ? ` · about ${esc(p.ha)} ha` : ""}<br><span class="src">Hotspots ${esc([p.d0, p.d].filter(Boolean).join(" to "))}, ${esc(CWFIS_CITE)} · ${lnk("https://cwfis.cfs.nrcan.gc.ca/interactive-map", "CWFIS fire map")}</span></p>`);
-        else out.push(`<p><span class="st">Fire perimeter</span> · ${esc(p.st || "")}<br><span class="src">${esc(fireWho(p))} ${esc(p.n)}${p.ha ? ` · ${esc(p.ha)} ha` : ""}</span></p>`);
+        if (p.src === "m3") out.push(`<p><span class="st">${esc(FIRE_STYLE.m3.label)}</span>${p.ha ? ` · about ${esc(p.ha)} ha` : ""}<br><span class="src">Hotspots ${esc([p.d0, p.d].filter(Boolean).join(" to "))}, ${esc(CWFIS_CITE)} · ${lnk("https://cwfis.cfs.nrcan.gc.ca/interactive-map", "CWFIS fire map")}${fireAt(p)}</span></p>`);
+        else out.push(`<p><span class="st">Fire perimeter</span> · ${esc(p.st || "")}<br><span class="src">${esc(fireWho(p))} ${esc(p.n)}${p.ha ? ` · ${esc(p.ha)} ha` : ""}${fireAt(p)}</span></p>`);
       });
     }
     if (!state.areas || map.getZoom() < ROAD_MIN_ZOOM) return out;
@@ -9582,9 +9654,10 @@ out body;`;
   keyCtl.onAdd = () => {
     const el = L.DomUtil.create("details", "legend");
     el.open = false;   // starts folded to just its title; tap it to see the colours (alex)
-    el.innerHTML = `<summary><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z M2 13l10 5 10-5 M2 17.5l10 5 10-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Key</summary><div class="lg-mode" role="group" aria-label="Colour the trails by">
-      <button type="button" data-c="diff">Difficulty</button><button type="button" data-c="type">Type</button><button type="button" data-c="loam">Loam</button></div><ul id="keyList"></ul><p class="lg-note" id="keyNote"></p>`;
+    el.innerHTML = `<summary><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z M2 13l10 5 10-5 M2 17.5l10 5 10-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Key<span class="lg-busy" id="keyBusy" role="status"></span></summary><div class="lg-mode" role="group" aria-label="Colour the trails by">
+      <button type="button" data-c="diff">Difficulty</button><button type="button" data-c="type">Type</button><button type="button" data-c="loam">Loam</button></div><ul id="keyList"></ul><p class="lg-note" id="keyNote"></p><p class="lg-note" id="keyRead" hidden></p>`;
     L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
+    el.addEventListener("toggle", () => el.open && keyReadTimes());
     el.querySelectorAll(".lg-mode button").forEach((b) => b.addEventListener("click", () => {
       state.colorBy = b.dataset.c; store.set("colorBy", state.colorBy);
       renderKey(); render(); recolourPicked(); loamForView();
@@ -9638,6 +9711,7 @@ out body;`;
   // (a section stays open or folded as the rider left it; "toggle" doesn't bubble)
   document.addEventListener("toggle", (e) => { const d = e.target; if (d.matches && d.matches(".lg-more details[data-k]") && d.isConnected) { if (d.open) { keyOpen.add(d.dataset.k); keyShut.delete(d.dataset.k); } else { keyOpen.delete(d.dataset.k); keyShut.add(d.dataset.k); } } }, true);
   function renderKey() {
+    keyReadTimes();
     const popped = popFirstKey();
     const byDiff = state.colorBy === "diff";
     document.querySelectorAll(".legend .lg-mode button, #lmColours button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.c === state.colorBy)));
@@ -11452,7 +11526,7 @@ out tags center qt;`;
         .then((f) => { if (!f) return had; nightlyFiles.set(n, Promise.resolve(f)); nightlyFail.delete(n); return f; });
     })).then((fs) => { const out = fs.filter((f) => f && f.v === 1).flatMap((f) =>
       [...withRings(f.restr).map((a) => ({ ...a, what: a.kind === "ohv" || a.kind === "ban" || a.kind === "frestr" ? a.kind : "restr" })), ...withRings(f.evac).map((a) => ({ ...a, what: a.kind === "alert" ? "alert" : "order" })),
-        ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label }))); if (nightlyFail.has("fires.json") || nightlyFail.has("fires-ca.json")) out.failed = true; return out; }),   // what loaded is used; .failed says the rest wasn't read
+        ...withRings(f.perims).map((a) => ({ ...a, what: a.src === "m3" ? "m3" : "perim" }))].map((a) => ({ ...a, label: FIRE_STYLE[a.what].label }))); if (nightlyFail.has("fires.json") || nightlyFail.has("fires-ca.json")) out.failed = true; out.gap = fs.some((f) => f && fireGap(f)); return out; }),   // what loaded is used; .failed says the rest wasn't read
     load: () => { const v = map.getBounds(); ZONES.filter((z) => z.bounds.intersects(v)).forEach((z) => { loadZoneTrails(z); roadZone(z); }); caIndexLoad().then(() => caZonesIn([v]).forEach((z) => { loadZoneTrails(z); roadZone(z); })); } };
   // Where to ride today (status.js): the zones, nightly files, ridden trails and where you are.
   // zonesNear: the home zones within km of c, plus (outside the home regions) the Canada map chunks there.
