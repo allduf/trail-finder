@@ -29,6 +29,12 @@ if (document.documentElement.dataset.accountReload === "settings") (function () 
     localStorage.removeItem("tf:settingsNext");
   } catch (e) {}
 })();
+// One way of writing a time in English, on every phone and computer (phone test 2026-12-25, B4): "12:50 p.m.". Each browser
+// has its own ("12:50 PM" on an iPhone, "12:50 pm" on others), so the radar read one way and the cards another.
+["toLocaleTimeString", "toLocaleString"].forEach(function (k) {
+  var was = Date.prototype[k];
+  Date.prototype[k] = function () { return was.apply(this, arguments).replace(/(\d)\s?([ap])m\b/i, function (m, d, a) { return d + " " + a.toLowerCase() + ".m."; }); };
+});
 // Why something failed, in plain words for the interface (CLAUDE.md: no raw error codes): never a browser's "Failed to
 // fetch", an "HTTP 503" or a script's own error. A sentence the app wrote itself is kept. Used as "Couldn't load X (...)".
 window.tfErrText = window.tfErrText || function (e) {

@@ -169,7 +169,7 @@
   R.push([/^(\d+) cm snow$/, "$1 cm de neige"]);
   R.push([/^Wildfire smoke at the map centre: (.+?), (under 1|\d+) µg\/m³( \(AQHI\+ \d+\))?\.(.*)$/, function (m, w, u, a, r) {
     return "Fumée des feux de forêt au centre de la carte : " + tt(w) + ", " + (u === "under 1" ? "moins de 1" : u) + " µg/m³" + (a || "") + "." + (r ? " " + tt(r.trim()) : ""); }]);
-  R.push([/^Next with very little smoke: (.+)\.$/, function (m, w) { return "Prochaine période avec très peu de fumée : " + (w === "now" ? "maintenant" : tt(w)) + "."; }]);
+  R.push([/^Next with very little smoke: (.+)\.$/, function (m, w) { return "Prochaine période avec très peu de fumée : " + (w === "now" ? "maintenant" : tt(w + (/[ap]\.m$/.test(w) ? "." : ""))) + "."; }]);
   R.push([/^No trail you haven't ridden within (\d+) km is likely in prime loam now or in the next 3 days\.$/, "Aucun sentier non roulé dans un rayon de $1 km ne sera probablement en loam parfait maintenant ou dans les 3 prochains jours."]);
   R.push([/^(.+) of rain or snow$/, "$1 de pluie ou de neige"]);
   R.push([/^(.+) new snow$/, "$1 de neige fraîche"]);

@@ -46,7 +46,7 @@
       },
       // What the resort's backcountry page says about a single route (its own words, shortened).
       notes: {
-        "South Route": "Whistler Blackcomb's page: an interim, time-restricted route, open only from 5 am to 9:30 am, and you must be clear to the bottom of Seventh Heaven by 9:30 am.",
+        "South Route": "Whistler Blackcomb's page: an interim, time-restricted route, open only from 5 a.m. to 9:30 a.m., and you must be clear to the bottom of Seventh Heaven by 9:30 a.m.",
         "East Col": "Whistler Blackcomb's page: requires a lift ticket and high alpine clearance.",
       },
       layers: [
@@ -68,7 +68,7 @@
     { id: "msa", name: "Mont-Sainte-Anne", at: [47.0750, -70.9085], lift: true, page: "https://mont-sainte-anne.com/conditions-de-neige-ski-alpin/" },
     { id: "sutton", name: "Mont Sutton", at: [45.1040, -72.5640], lift: true, page: "https://montsutton.com/conditions/" },
     { id: "panorama", name: "Panorama", at: [50.4580, -116.2410], page: "https://www.panoramaresort.com/while-you-are-here/mountain-safety",
-      rule: "Panorama's page: the designated uphill route is Stringer to all of Founder's Ridge terrain, 9 am to 4 pm in core winter. Taynton Trail, Deck's Cross, Messerli's Mile and Campbell's Canyon are closed to uphill traffic, and uphill travel is closed during the snowmaking season (first snowfall to January 21) and after the ski season." },
+      rule: "Panorama's page: the designated uphill route is Stringer to all of Founder's Ridge terrain, 9 a.m. to 4 p.m. in core winter. Taynton Trail, Deck's Cross, Messerli's Mile and Campbell's Canyon are closed to uphill traffic, and uphill travel is closed during the snowmaking season (first snowfall to January 21) and after the ski season." },
   ].map((s) => (s.at ? { ...s, list: true, box: [s.at[0] - 0.05, s.at[1] - 0.07, s.at[0] + 0.05, s.at[1] + 0.07] } : s));
   const FN = "super-service";   // the lift status function's name on the live project (lifts.js)
   const LWORD = { open: "Open", hold: "Opening in stages", closed: "Closed", scheduled: "Opens later", unknown: "Status not given" };
