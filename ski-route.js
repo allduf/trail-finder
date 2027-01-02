@@ -72,7 +72,7 @@
     const rest = async () => { if (performance.now() - t0 > 12) { await breathe(); t0 = performance.now(); } };   // let the map move between rows
     const { W, H } = g, N = W * H, cm = g.cellM, h = g.h;
     const deg = new Float32Array(N), asp = new Uint8Array(N), band = new Uint8Array(N), risk = new Float32Array(N), start = new Float32Array(N);
-    const expo = new Float32Array(N), src = new Int32Array(N).fill(-1), trap = new Uint8Array(N), down = new Int32Array(N).fill(-1);
+    const expo = new Float32Array(N), src = new Int32Array(N).fill(-1), trap = new Uint8Array(N), down = new Int32Array(N).fill(-1), step = new Float64Array(N);   // step: how far down is, m
     // Ground whose height didn't load (a terrain tile that failed, or one not in the offline map) is unknown, never
     // flat (Skiing bug hunt 2026-12-10, A1: one failed tile drew a way straight through it, rated "100% under 30°", on
     // real 35°+ ground: at() gave 0 m for it, so slope 0 and the lowest risk on the grid). unk marks every cell whose own
@@ -101,13 +101,13 @@
     // The fall line from each cell: its lowest neighbour.
     const DR = [-1, 1, 0, 0, -1, 1, -1, 1], DC = [0, 0, -1, 1, -1, -1, 1, 1], DK = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
     for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
-      const i = r * W + c; let best = -1, bd = 0;
+      const i = r * W + c; let best = -1, bd = 0, bq = 0;
       for (let q = 0; q < 8; q++) {
         const rr = r + DR[q], cc = c + DC[q]; if (rr < 0 || cc < 0 || rr >= H || cc >= W) continue;
         const j = rr * W + cc, drop = (h[i] - h[j]) / DK[q];
-        if (drop > bd) { bd = drop; best = j; }
+        if (drop > bd) { bd = drop; best = j; bq = q; }
       }
-      down[i] = best;
+      down[i] = best; step[i] = DK[bq] * cm;
     } }
     // Avalanche paths: down the fall line from each start cell while the alpha angle holds.
     const maxSteps = Math.ceil(RUN_M / cm);
@@ -117,7 +117,7 @@
       const h0 = h[i]; let cur = i, D = 0;
       for (let k = 0; k < maxSteps; k++) {
         const n = down[cur]; if (n < 0) break;
-        D += (Math.abs((n % W) - (cur % W)) + Math.abs(Math.floor(n / W) - Math.floor(cur / W)) > 1 ? Math.SQRT2 : 1) * cm;
+        D += step[cur];
         if ((h0 - h[n]) / D < ALPHA) break;
         cur = n;
         if (!start[n] && w > expo[n] && h0 - h[n] >= MIN_DROP) { expo[n] = w; src[n] = i; }
