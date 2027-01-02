@@ -206,7 +206,15 @@ export async function pass5ThreeDCheck(h) {
         throw new Error(`the closed park's pin is off the screen or hidden on the 3D map (${why})`);
       }
       // A tap on it: the land manager's notice, on the 3D map (the flat map's own popup opens out of sight).
+      // (ground heights that come late move the whole 3D map: 56 px between the look and the tap, 2027-01-02. When the pin
+      // isn't where it was tapped any more, it is tapped again where it is now, twice at most; a pin that stayed put isn't.)
       await page.touchscreen.tap(red.x, red.y);
+      const popped = (ms) => page.waitForSelector("#map3d .tf-pop3d", { timeout: ms }).then(() => true, () => false);
+      for (let i = 0, at = red; i < 2 && !(await popped(3000)); i++) {
+        const now = (await atRest()).gl.find((x) => x.bad && /Test Closed Park/.test(x.title));
+        if (!now || !now.seen || Math.hypot(now.x - at.x, now.y - at.y) < 14) break;
+        await page.touchscreen.tap(now.x, now.y); at = now;
+      }
       await page.waitForSelector("#map3d .tf-pop3d", { timeout: 8000 }).catch(async () => {
         // What the tap met (so a miss says why): the thing at that point now, and where the pin is now.
         const at = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y), mk = [...document.querySelectorAll("#map3d .maplibregl-marker")].find((m) => /Test Closed Park/.test(m.title)), r = mk && mk.getBoundingClientRect();

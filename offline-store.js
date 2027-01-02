@@ -41,6 +41,36 @@
       t.onabort = () => no(t.error || new Error("aborted"));
     });
   };
+  // Lookups that arrive together share one transaction (alex 2027-01-01, Skiing's Less exposed took 26 s: its ~230 small
+  // map files were each looked for two or three times and kept once, every time in a transaction of its own, and an
+  // iPhone does those one after the other). Two at most are out; what arrives meanwhile goes in the next one.
+  // A file that can't be read fails alone: the others in its transaction still get their answer.
+  const asked = [];
+  let out = 0;
+  const look = (name, op, k) => new Promise((ok, no) => { asked.push({ name, op, k, ok, no }); if (asked.length === 1) Promise.resolve().then(lookNow); });
+  async function lookNow() {
+    if (out >= 2 || !asked.length) return;
+    const list = asked.splice(0), names = [...new Set(list.map((a) => a.name))];
+    out++;
+    // One that never comes back (an iPhone that lost its storage for a moment) doesn't hold up the ones after it.
+    let held = true;
+    const free = () => { if (held) { held = false; out--; lookNow(); } }, late = setTimeout(free, 1500);
+    try {
+      const t = (await db()).transaction(names, "readonly");
+      await new Promise((done, no) => {
+        for (const a of list) {
+          let q;
+          try { q = t.objectStore(a.name)[a.op](a.k); } catch (err) { a.no(err); continue; }
+          q.onsuccess = () => a.ok(q.result);
+          q.onerror = (ev) => { ev.preventDefault(); ev.stopPropagation(); a.no(q.error); };
+        }
+        t.oncomplete = done;
+        t.onabort = () => no(t.error || new Error("aborted"));
+      });
+    } catch (err) { for (const a of list) a.no(err); }   // (one already answered stays answered)
+    clearTimeout(late);
+    free();
+  }
   // Always the full address: a relative one ("vendor/maplibre-gl-5.24.1.js") is what sw.js asks for in full.
   const key = (u) => new URL(typeof u === "string" ? u : u.url, g.location.href).href;
   // The file's own bytes, never the saved Blob itself: Safari's engine reads a Blob answer only later, by an address of its
@@ -73,13 +103,13 @@
   const offline = {
     // full: with its bytes read, for an answer to the browser (sw.js).
     async match(u, full) {
-      const k = key(u), rec = await run("offline", "readonly", (s) => s.get(k)).catch(() => null);
+      const k = key(u), rec = await look("offline", "get", k).catch(() => null);
       return (rec && rec.b && (full ? await response(rec) : unread(rec))) || oldMatch(k);
     },
     // Saved here or in the old cache, without reading the file.
     async has(u) {
       const k = key(u);
-      return !!(await run("offline", "readonly", (s) => s.count(k)).catch(() => 0)) || !!(await oldMatch(k));
+      return !!(await look("offline", "count", k).catch(() => 0)) || !!(await oldMatch(k));
     },
     async put(u, res) {
       if (!res || res.type === "opaque") return;   // a file the page can't read can't be kept here
@@ -101,9 +131,20 @@
   };
 
   // Map pictures kept after they're seen, per kind (sw.js TILES), oldest dropped past max.
-  const puts = {};
+  // Kept together too: what arrives within a quarter second is written in one go, and can be read at once meanwhile.
+  const puts = {}, fresh = new Map();
+  let writing = null;
+  const keep = (u, rec) => {
+    fresh.set(u, rec);
+    return writing || (writing = new Promise((ok) => setTimeout(ok, 250)).then(() => {
+      const part = [...fresh];
+      writing = null;
+      return run("tiles", "readwrite", (s) => { for (const [k, r] of part) s.put(r, k); })
+        .finally(() => { for (const [k, r] of part) if (fresh.get(k) === r) fresh.delete(k); });
+    }));
+  };
   async function tilePut(kind, u, b, t, max) {
-    await run("tiles", "readwrite", (s) => { s.put({ b, t: t || "", at: Date.now(), k: kind }, u); });
+    await keep(u, { b, t: t || "", at: Date.now(), k: kind });
     if ((puts[kind] = (puts[kind] || 0) + 1) % 100 !== 1) return;   // the first after each start too: a short visit counts
     const range = IDBKeyRange.bound([kind, 0], [kind, Infinity]);
     const n = await run("tiles", "readonly", (s) => s.index("kat").count(range));
@@ -114,7 +155,7 @@
       c.onsuccess = () => { const cur = c.result; if (!cur || drop-- <= 0) return; cur.delete(); cur.continue(); };
     });
   }
-  const tileGet = (u) => run("tiles", "readonly", (s) => s.get(u)).catch(() => undefined);
+  const tileGet = (u) => (fresh.has(u) ? Promise.resolve(fresh.get(u)) : look("tiles", "get", u).catch(() => undefined));
 
   // Saves made before 2026-11-21: moved from the old cache, a few files at a time, then the old cache is deleted.
   let moving = null;

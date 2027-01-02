@@ -102,6 +102,20 @@ window.tfPhotosRow = function () { return '<button type="button" class="hub-card
 </head>
 <body>
 <title>Trail Finder</title>
+<script>
+// What is showing, as classes on <html>: "on-layers" while Layers is open, and so on. Styles that depend on it use these,
+// never body:has(...) or .mapwrap:has(... :not([hidden])): with those, the browser worked out the style of the whole page
+// again for every little thing added or hidden anywhere (12 ms each time on a fast computer, in every sport, 2027-01-01;
+// scripts/sweep/check.mjs fails on it). Not on the body: native-pins.js works its pins' looks out again when that changes.
+(() => {
+  const ON = { "on-layers": "#layersMenu", "on-skspot": "#skSpot", "on-clbar": ".cl-bar", "on-sunbar": ".sun-bar", "on-planbar": ".sk-planbar", "on-lvbar": ".lv-bar", "on-offnote": ".off-here-note" };
+  const ANY = Object.values(ON).join(), body = document.body;
+  const set = () => { for (const c in ON) document.documentElement.classList.toggle(c, !![...document.querySelectorAll(ON[c])].find((e) => !e.hidden)); };
+  const has = (l) => [...l].some((n) => n.nodeType === 1 && (n.matches(ANY) || n.querySelector(ANY)));
+  new MutationObserver((list) => { if (list.some((m) => (m.type === "attributes" ? m.target.matches(ANY) : has(m.addedNodes) || has(m.removedNodes)))) set(); })
+    .observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+})();
+</script>
 <!-- The map pictures' servers: connect while the page is still loading, so the first pictures don't wait for it. -->
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="preconnect" href="https://ibasemaps-api.arcgis.com">
@@ -1339,6 +1353,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
 #map { position: absolute; inset: 0; background: var(--map-ground); background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 48px 48px; }
 .map-actions { position: absolute; z-index: 500; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
 .map-tools { position: absolute; z-index: 500; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+#sportGap { display: none; }
 .map-tools #satBtn.on { background: var(--fg); border-color: var(--fg); color: var(--panel); }
 .mapwrap.is3d #satBtn { display: none; }
 .map-tools #locate.on { background: #2b7de9; border-color: #2b7de9; color: #fff; }
@@ -1490,6 +1505,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
     position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     width: 58px; min-width: 58px; height: 52px; min-height: 52px; padding: 4px 2px; border-radius: 14px; font-size: 0; line-height: 1;
   }
+  body .map-tools #sportGap { display: block; order: -1; width: 58px; min-width: 58px; height: 52px; min-height: 52px; padding: 0; border-radius: 14px; opacity: 1; }
   body .map-tools #sportMapBtn .spb-i { font-size: 1.3rem; }
   body .map-tools #sportMapBtn .spb-l, body .map-tools #layersBtn > span:not(.layers-n), html body.sport-alt .map-tools #layersBtn > span:not(.layers-n),
   body .map-tools #btn3d::after, body .map-tools #locate::after { display: block; font-size: .68rem; font-weight: 700; letter-spacing: .01em; line-height: 1.1; }
@@ -1515,7 +1531,7 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
   body .map-tools #locate::before { content: "◎"; font-size: 1.5rem; line-height: 1; }
   body .map-tools #locate::after { content: none !important; }   /* also over the French "Moi" (i18n engine.js) */
   /* hidden while Layers, the first tip, or the cloud or photo sliders (full-width bars at the same height) are open */
-  body .map-tools:has(#layersMenu:not([hidden])) #locate, body:has(.cl-bar:not([hidden])) .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
+  html.on-layers body .map-tools #locate, html.on-clbar body .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
 }
 </style>
 
@@ -1529,6 +1545,8 @@ dialog :is(.acct-row, .rt-row, .sp-row, .nt-row, .nt-pushrow, .mod-row, .mt-btns
       <button class="btn map-full-exit" id="fullExit" type="button">☰ Back to search</button>
     </div>
     <div class="map-tools">
+      <!-- The sport button's place until winter.js puts it here: without it the row jumped sideways as the app opened. -->
+      <button type="button" id="sportGap" tabindex="-1" aria-hidden="true" disabled></button>
       <button id="layersBtn" class="layers-btn" type="button" aria-expanded="false" aria-controls="layersMenu"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2.5 8 12 13l9.5-5z M2.5 12 12 17l9.5-5 M2.5 16 12 21l9.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Layers</span><span class="layers-n" id="layersN"></span></button>
       <div class="layers-menu" id="layersMenu" role="group" aria-label="Map layers" hidden>
         <div class="lm-top"><b>Layers</b><button type="button" id="lmClose" aria-label="Close layers">✕</button></div>
@@ -7644,6 +7662,7 @@ out body;`;
     hubEl.hidden = !hubPage;
     if (hubPage) hubEl.innerHTML = hubHtml(hubPage);
     hubEl.dataset.page = hubPage;
+    readyTours();
     placeBorrowed();
     panelEl.classList.toggle("desk-hub", !!deskPage);
     panelEl.classList.toggle("desk-search", desk && top === "search");
@@ -7669,6 +7688,15 @@ out body;`;
       if (snap && snap !== "keep") snapTo(snap); else setSheetH(sheet.h);   // the peek follows the header that shows
     }
     syncTabbar(); syncHistory();
+  }
+  // The page with a My rides / My tours row (Saved) has that page loaded out of sight, a moment after it shows; let go with it.
+  let toursT = 0;
+  function readyTours() {
+    clearTimeout(toursT);
+    const O = window.tfOver, has = () => phoneMQ.matches && !hubEl.hidden && !!hubEl.querySelector('[data-hub="tours"]');
+    if (!O || !O.ready) return;
+    if (!has()) { O.cool(); return; }
+    toursT = setTimeout(() => { if (has()) O.ready("ride.html#rides"); }, 250);
   }
   function syncTabbar() {
     syncSportWords();
