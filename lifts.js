@@ -306,7 +306,8 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const x = st ? v.lifts.find((y) => norm(y.n) === st) || (lead.length === 1 ? lead[0] : null) : null;
     // The Sea to Sky Gondola's page read with no date: before its morning post it is yesterday's (same hunt, F2: a green
     // "Skis and boards can go up today" at 8:30 am from the day before). Shown as the page's words, never as today's.
-    if (x && v.noDate && x.s !== "closed" && resorts[l.r].access && nowMin(l.r) < 9 * 60 + 30) return { ...x, s: "none", old: x.s, w: null, nodate: 1 };
+    if (x && v.noDate && x.s === "closed" && resorts[l.r].access && nowMin(l.r) < 9 * 60 + 30) return { ...x, t: v.t, maybeOld: 1 };   // (closed stays closed, and the card says the page may be yesterday's)
+    if (x && v.noDate && resorts[l.r].access && nowMin(l.r) < 9 * 60 + 30) return { ...x, s: "none", old: x.s, w: null, nodate: 1 };
     if (x) return fresh(v, l.r) ? late({ ...x, t: v.t, noDate: v.noDate }, v.src, l.r) : old({ ...x, t: v.t });
     // A resort that only says how many lifts run (Ski Garceau: "0/2 Remontées mécaniques"): none running = this one is
     // closed, all running = open; some = we can't tell which (never guessed).
@@ -550,7 +551,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     // Skiing bug hunt 2026-12-10: the gondola's page from Dec 9 showed as "Open today" on Dec 10. Only today's page (the
     // fresh() check in statusOf) counts as live; an older one is named with its date, over the timetable.
     const oldOn = st.old && st.t ? fmtD(Date.parse(st.t)) : "";
-    const why = fromLive ? (v && v.noDate ? `From the gondola's own page, checked ${ago(v.at)}. No date could be read on it.` : `From the gondola's own page${v && v.t ? `, updated ${ago(Date.parse(v.t))}` : ""}.`)
+    const why = fromLive ? (v && v.noDate ? [`From the gondola's own page, checked ${ago(v.at)}. No date could be read on it.`, st.maybeOld ? "Its page may still be yesterday's: it is updated in the morning." : ""].filter(Boolean) : `From the gondola's own page${v && v.t ? `, updated ${ago(Date.parse(v.t))}` : ""}.`)
       : st.nodate ? [sch ? `From the gondola's timetable (checked ${fmtDay(a.checked)}).` : "", "Its page may still be yesterday's: it is updated in the morning."].filter(Boolean)
       : !oldOn && !st.err ? (sch ? `From the gondola's timetable (checked ${fmtDay(a.checked)}): its live page isn't read yet.` : "Check the gondola's Daily Conditions page.")
       : [sch ? `From the gondola's timetable (checked ${fmtDay(a.checked)}).` : "", oldOn ? `The gondola's page was last updated ${oldOn}.` : "Couldn't read the gondola's page just now."].filter(Boolean);

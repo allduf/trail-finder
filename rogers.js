@@ -151,7 +151,7 @@
   // Trail's card said "Complex estimate" over Parks Canada's own Complex while the layer was off (Skiing bug hunt 2026-12-22).
   // A failed read waits 20 s before the next try (gotAt is set on failure too).
   const nearBox = () => isSki() && map.getBounds().intersects(BOX) && (!gotAt || Date.now() - gotAt > 20e3);
-  window.addEventListener("online", () => { if (failAt > 0) { failAt = -1e9; if (shown()) load(); } });
+  window.addEventListener("online", () => { if (failAt > 0) { failAt = -1e9; if (on && isSki() && map.getBounds().intersects(BOX)) load(); } });
   window.addEventListener("tf:ski-data", (e) => { skiData = e.detail; if (nearBox()) load(); applyAtes(true); });
   // Skiing's routes come square by square (winter.js loadCanada, data/ski-home/): the official classes go on each batch.
   // A square near Rogers Pass reads the areas file too: on a phone in 3D the map's moveend can come before the routes

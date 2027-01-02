@@ -196,7 +196,7 @@ export async function ski3Check({ phone, step, SITE, wait, SPORTS }) {
         const shut = await card("s2sg", "Sea to Sky Gondola", "2027-01-16T15:30:00Z");
         gond = "open";
         const early = await card("s2sg", "Sea to Sky Gondola", "2027-01-16T15:30:00Z"), day1 = await card("s2sg", "Sea to Sky Gondola", "2027-01-16T19:00:00Z");   // 8:30 am and noon in Squamish
-        fail([!/Closed today/.test(shut) && "a page that says closed is shown as open from the timetable", /Opens again/.test(shut) && "a day's closure gets a reopening date from the timetable", /✓ Skis and boards/.test(early) && "at 8:30 am yesterday's page gives the green tick", !/may still be yesterday's/.test(early) && `at 8:30 am it doesn't say the page may be yesterday's ("${early.slice(0, 120)}")`, /✓ Skis and boards/.test(day1) && "a page with no date gives the green tick"].filter(Boolean));
+        fail([!/may still be yesterday's/.test(shut) && "a closed page read early doesn't say it may be yesterday's", !/Closed today/.test(shut) && "a page that says closed is shown as open from the timetable", /Opens again/.test(shut) && "a day's closure gets a reopening date from the timetable", /✓ Skis and boards/.test(early) && "at 8:30 am yesterday's page gives the green tick", !/may still be yesterday's/.test(early) && `at 8:30 am it doesn't say the page may be yesterday's ("${early.slice(0, 120)}")`, /✓ Skis and boards/.test(day1) && "a page with no date gives the green tick"].filter(Boolean));
         await page.evaluate(() => document.querySelector("dialog[open]").close());
       }, 300);
       await step(p, S, "Slackcountry and snow stations: a file that fails is asked again 15 s apart, not at once for ever or never", async () => {

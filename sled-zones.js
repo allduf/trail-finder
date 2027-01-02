@@ -522,7 +522,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
   window.addEventListener("tf:ski-select", (e) => {
     const r = e.detail && e.detail.item, old = $("szWater"), tag = $("skRcTag");
     if (old) old.remove();
-    const html = r && r.lines && tag ? waterSlot("line", e.detail.lines && e.detail.lines.length ? e.detail.lines : r.lines) : "";
+    const html = r && r.lines && r.src !== "plan" && tag ? waterSlot("line", e.detail.lines && e.detail.lines.length ? e.detail.lines : r.lines) : "";
     if (!html) return;
     const el = document.createElement("div"); el.id = "szWater"; el.innerHTML = html; tag.after(el);
   });

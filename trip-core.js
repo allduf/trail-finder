@@ -227,14 +227,18 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     const moved = planFollow(t);   // the plan you told someone follows the trip's dates (every way the dates can change ends here)
     const { wayWait, ...keep } = t, l = trips().filter((x) => x.id !== t.id);
     l.unshift(keep);
+    const out = [];
     while (l.length > KEEP_N) {
       let i = l.length - 1;
       for (let k = 1, d = "9"; k < l.length; k++) if (isPast(l[k]) && l[k].date < d) { i = k; d = l[k].date; }
       const [lost] = l.splice(i, 1);
-      if (window.tfAccount && window.tfAccount.gone) window.tfAccount.gone(K.key, lost.id);   // so a sync doesn't bring it back
-      toast(`Trail Finder keeps ${KEEP_N} trips: the oldest, ${title(lost)}, was removed.`);
+      out.push(lost);
     }
-    if (store.set(K.key, l) === false && !snapOnly) toast("Couldn't save this trip: this device's storage is full or switched off.");
+    const ok = store.set(K.key, l);
+    if (ok) out.forEach((x) => {
+      if (window.tfAccount && window.tfAccount.gone) window.tfAccount.gone(K.key, x.id);   // so a sync doesn't bring it back
+      toast(`Trail Finder keeps ${KEEP_N} trips: the oldest, ${title(x)}, was removed.`);
+    }); else if (!snapOnly) toast("Couldn't save this trip: this device's storage is full or switched off.");
     if (!snapOnly && t.share) pushSoon(t);   // a shared trip: the change goes to the group
     if (moved) { remindSet(t, false); backSync(); if (cur && cur.id === t.id) renderPlan(); }
   };

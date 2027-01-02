@@ -874,8 +874,8 @@ out center tags qt;`;
     return { src: (e && e.src) || (o && o.src), tags };
   }
   // A hut listed as closed, or a day lodge or warm-up cabin with no overnight stays: never offered for a night.
-  // date: a trip's first night (a hut closed for a time can be picked for a trip after it reopens).
-  const noNight = (p, date) => { const c = clubOf(p), t = (c && c.tags) || {}; if (date && t["hut:reopens"] && date >= t["hut:reopens"] && !(t["hut:shuts"] && date >= t["hut:shuts"])) return t["hut:overnight"] === "no"; return t["hut:closed"] === "yes" || t["hut:overnight"] === "no"; };
+  // dates: a trip's nights (a hut closed for a time can be picked for a trip after it reopens).
+  const noNight = (p, dates) => { const c = clubOf(p), t = (c && c.tags) || {}; if (dates && t["hut:reopens"] && dates.every((d) => d >= t["hut:reopens"] && !(t["hut:shuts"] && d >= t["hut:shuts"]))) return t["hut:overnight"] === "no"; return t["hut:closed"] === "yes" || t["hut:overnight"] === "no"; };
 
   // ---------- one place ----------
   const dirUrl = (ll) => `https://maps.apple.com/?daddr=${ll[0].toFixed(5)},${ll[1].toFixed(5)}`;
