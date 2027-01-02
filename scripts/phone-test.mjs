@@ -4010,6 +4010,119 @@ async function sportRun(sport, dev) {
       await page.unroute(/elevation-tiles-prod\/terrarium/, flatDem);
       if (!(await page.evaluate(() => !!document.querySelector("#skPlan .tf-risk-line")))) throw new Error("no risk line (risk.js tfRiskLine) on the tour card");
     }, 400);
+    // alex 2027-01-01 (Wedgemount, a recording): "The uphill should pass by the trail no?": Less exposed went 15 km round
+    // a 4.6 km trail and the trail showed nowhere. Now both show, and the one tapped is the tour.
+    await step(p, sport, "Less exposed way: the climb by the mapped trail shows too, and can be picked", async () => {
+      const r = await page.evaluate(async () => {
+        await window.tfSki.trip.loadJs("fish-route"); await window.tfSki.trip.loadJs("ski-route");
+        const R = window.tfSkiRoute, FR = window.tfFishRoute;
+        if (!FR._search || !R._trailCost) return { err: "the route finder's test hooks are missing" };
+        // Flat ground, 150 m up to a bench: a 35° slope in the west with a mapped trail straight over it, an 18° ramp in the east.
+        const W = 120, H = 70, N = W * H, cm = 10;
+        const z = { x0: FR._grid.mx(-122.86), y0: FR._grid.my(50.17), cs: cm / (40075016.7 * Math.cos((50.17 * Math.PI) / 180)) };
+        const g = { W, H, ...z, cellM: cm, hasH: true, h: new Float32Array(N), grad: new Float32Array(N), line: new Uint8Array(N), flag: new Uint8Array(N), ground: new Uint8Array(N).fill(2), name: new Uint16Array(N), names: [""] };
+        const rise = (y, top, foot) => 150 * Math.max(0, Math.min(1, (foot - y) / (foot - top)));
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const on = Math.max(0, Math.min(1, (x - 40) / 30));
+          g.h[y * W + x] = 1000 + rise(y, 14, 35.4) * (1 - on) + rise(y, 12, 58) * on;
+        }
+        const TR = [4, 66];
+        for (let y = TR[0]; y <= TR[1]; y++) g.line[y * W + 10] = FR._grid.L_PATH;
+        await R._prep(g, { r: { alp: 2, tln: 2, btl: 2 }, mask: {}, bands: { lo: 1500, hi: 1900 } });
+        const ll = (x, y) => FR._grid.cellLL(g, y * W + x), a = ll(10, TR[1]), b = ll(10, TR[0]);
+        const go = async (cost) => { const s = await FR._search(g, b, { you: a, cost }); return s && s.cells ? s.cells.filter((c) => c % W === 10).length / s.cells.length : -1; };
+        const c0 = R._cost(FR), c1 = R._trailCost(FR), off = 25 * W + 20;
+        const trail = await go(c1);
+        for (let y = TR[0]; y <= TR[1]; y++) g.flag[y * W + 10] = FR._grid.F_LINE;   // the same line, only a ski run someone drew
+        const run = await go(c1);
+        for (let y = TR[0]; y <= TR[1]; y++) g.flag[y * W + 10] = 0;
+        return { strict: await go(c0), trail, run, sameOff: c0(g, off, off - W, cm) === c1(g, off, off - W, cm) };
+      });
+      if (r.err) throw new Error(r.err);
+      if (!(r.trail > 0.9)) throw new Error(`the way by the trail leaves it (${Math.round(r.trail * 100)}% on it)`);
+      if (!(r.strict >= 0 && r.strict < 0.5)) throw new Error(`the Less exposed way climbs the 35° slope along the trail (${Math.round(r.strict * 100)}% on it): its climb must stay as strict as before`);
+      if (!(r.run < 0.5)) throw new Error(`the climb by the trail goes straight up a ski run (${Math.round(r.run * 100)}% on it)`);
+      if (!r.sameOff) throw new Error("off the trail the second way isn't weighed as the Less exposed way is");
+      // On the card: both ways, the other with its numbers; a tap swaps them, keeps the pick on the tour, and back.
+      const u = await page.evaluate(async () => {
+        const S = window.tfSki.trip, R = window.tfSkiRoute, was = { route: R.route, risk: window.tfRiskOk }, sleep = (ms) => new Promise((q) => setTimeout(q, ms));
+        const A = [50.1722, -122.8635], B = [50.1612, -122.8165], M = [50.14, -122.84];
+        const mk = (line, m, steep) => ({ line, runs: [{ cls: "ok", m, at0: 0, at1: m, pts: line, mid: line[1] || line[0], maxDeg: 20, band: 2, asp: -1, hit: false, src: null, sec: 60 }], stats: { total: m, ok: m - steep, mid: 0, steep, hit: 0, maxDeg: 20, sec: 60, steepSec: 0 },
+          straight: { total: 3000, steep: 0 }, av: { r: {}, mask: {}, none: true, why: "none", bands: { lo: 1500, hi: 1900 } }, level: "terrain", weigh: null, alts: [], safe: [], from: "pts",
+          legs: [{ m, up: 1000, down: 0, steep, straight: { total: 3000, steep: 0 }, steps: [{ kind: "trail", name: "", m, up: 1000, down: 0, worst: "ok", hzM: 0, safeWorst: "ok", maxDeg: 20, at: A, mid: M }] }] });
+        window.confirm = () => true;
+        window.tfRiskOk = Object.assign(async () => true, { has: () => true });
+        R.route = async () => { const o = mk([A, M, B], 15000, 0); o.trail = async () => mk([A, [50.168, -122.84], B], 4600, 1400); return o; };
+        const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { if (fn()) return true; await sleep(100); } return false; };
+        const txt = () => document.getElementById("skPlan").textContent.replace(/\s+/g, " ");
+        try {
+          S.planSet([A, B], { safe: true });
+          const both = await wait(() => document.getElementById("skOther"));
+          if (!both) return { both, t: txt().slice(0, 300) };
+          const first = document.getElementById("skOther").textContent;
+          const t0 = performance.now(); document.getElementById("skOther").click(); const ms = Math.round(performance.now() - t0);
+          const second = (document.getElementById("skOther") || {}).textContent || "", title = txt().slice(0, 60), pts = localStorage.getItem("tf:skiPlan");
+          document.getElementById("skOther").click();
+          return { both, first, second, title, pts, ms, back: document.getElementById("skOther").textContent, pts2: localStorage.getItem("tf:skiPlan") };
+        } finally { R.route = was.route; window.tfRiskOk = was.risk; const c = document.getElementById("skPlanClear"); if (c) c.click(); localStorage.removeItem("tf:skiTours"); localStorage.removeItem("tf:skiPlanTour"); }
+      });
+      if (!u.both) throw new Error(`the way by the trail isn't on the card: "${u.t}"`);
+      if (!/By the trail/.test(u.first) || !/30°\+ slopes/.test(u.first)) throw new Error(`the trail's button doesn't give its steep metres: "${u.first}"`);
+      if (!/Less exposed/.test(u.second) || !/by the trail/.test(u.title) || !/"trail":1/.test(u.pts)) throw new Error(`a tap on By the trail didn't make it the tour: "${u.title}", other way "${u.second}", ${u.pts}`);
+      if (!/By the trail/.test(u.back) || /trail/.test(u.pts2)) throw new Error(`going back to Less exposed didn't work: "${u.back}", ${u.pts2}`);
+      if (u.ms > 2000) throw new Error(`picking the other way took ${u.ms} ms (2 s at most)`);
+    }, 600);
+    // alex's recordings 2027-01-01, 8:04 and 8:11 PM: a point dropped past the steps stayed under them all; two steps both
+    // said "!1"; "Via" named a trail twice; the card slid away to the weather after a drop; at 8 PM it opened on today, over.
+    await step(p, sport, "Tour card: points keep their place, one number per steep spot, each trail named once", async () => {
+      const r = await page.evaluate(async () => {
+        await window.tfSki.trip.loadJs("fish-route"); await window.tfSki.trip.loadJs("ski-route");
+        const S = window.tfSki.trip, R = window.tfSkiRoute, was = { route: R.route, risk: window.tfRiskOk }, sleep = (ms) => new Promise((q) => setTimeout(q, ms));
+        const A = [50.1722, -122.8635], M = [50.166, -122.84], B = [50.1612, -122.8165];
+        const st = (name, at, o) => ({ kind: "trail", name, m: 900, up: 200, down: 0, worst: "ok", hzM: 0, safeWorst: "ok", maxDeg: 20, at, mid: at, ...o });
+        const steep = { worst: "steep", hzM: 300, maxDeg: 36 };
+        window.confirm = () => true;
+        window.tfRiskOk = Object.assign(async () => true, { has: () => true });
+        R.route = async (pts) => { const line = pts.map((q) => [q[0], q[1]]);
+          const steps = [st("Ridge Trail", [50.17, -122.86]), st("Lake Trail", [50.169, -122.85], steep), st("Ridge Trail", [50.1692, -122.8502], steep), ...Array.from({ length: 12 }, (_, i) => st(i % 2 ? "Lake Trail" : "Ridge Trail", [50.168 - i * 0.0005, -122.84 + i * 0.002]))];
+          const mid = [50.169, -122.85], run = { cls: "steep", m: 300, at0: 900, at1: 1200, pts: [mid, [50.1692, -122.8502]], mid, maxDeg: 36, band: 2, asp: 0, hit: false, src: null, sec: 60 };
+          return { line, runs: [{ ...run, cls: "ok", m: 5000, at0: 0, at1: 900, pts: line, mid: line[0], maxDeg: 20 }, run], stats: { total: 5000, ok: 4700, mid: 0, steep: 300, hit: 0, maxDeg: 36 }, straight: { total: 3000, steep: 0 }, av: { r: {}, mask: {}, none: true, why: "none", bands: { lo: 1500, hi: 1900 } }, level: "terrain", weigh: null, alts: [], safe: [], from: "pts",
+            legs: pts.slice(1).map((q, i) => ({ m: 2500, up: 500, down: 0, steep: 300, straight: { total: 1500, steep: 0 }, steps: i ? [st("Lake Trail", q)] : steps })) }; };
+        const wait = async (fn, n = 60) => { for (let i = 0; i < n; i++) { if (fn()) return true; await sleep(100); } return false; };
+        const card = document.getElementById("skPlan"), rows = () => [...card.querySelectorAll("ol.ss-list > li")].map((l) => (l.matches(".ss-pt") ? l.querySelector("b").textContent : "step"));
+        const tops = () => [0, 1].map((k) => Math.round(card.querySelectorAll("li.ss-pt")[k].getBoundingClientRect().top));
+        try {
+          S.planSet([A, M, B], { safe: true });
+          if (!(await wait(() => card.querySelectorAll(".ss-row").length > 10))) return { err: card.textContent.replace(/\s+/g, " ").slice(0, 300) };
+          if (window.tfSnapTo) window.tfSnapTo("full"); await sleep(700);
+          const before = rows(), nos = [...card.querySelectorAll(".ss-hz i")].map((x) => x.textContent), via = [...card.querySelectorAll(".ss-names span")].map((x) => x.textContent);
+          // Start dragged down past a few steps, still over Point 1: the same order.
+          const g = card.querySelector("li.ss-pt .tf-grip"); g.scrollIntoView({ block: "center" }); await sleep(200);
+          const at = g.getBoundingClientRect(), ev = (type, y) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", isPrimary: true, clientX: at.left + 5, clientY: y });
+          g.dispatchEvent(ev("pointerdown", at.top + 5)); window.dispatchEvent(ev("pointermove", at.top + 120)); await sleep(50);
+          const moved = rows().join() !== before.join(); window.dispatchEvent(ev("pointerup", at.top + 120));
+          const after = rows(); await sleep(400);
+          // Point 1 taken out with the list in the middle of the screen: a point there keeps its place while the way is found
+          // again, and after (the first one in view; the steps come back under it).
+          card.querySelectorAll("li.ss-pt")[1].scrollIntoView({ block: "center" }); await sleep(300);
+          const y0 = tops(); card.querySelectorAll("li.ss-pt")[1].querySelector("[data-del]").click();
+          const y1 = tops(), waiting = !!card.querySelector(".sk-safe-wait"), old = !document.getElementById("skDetail").hidden;
+          await wait(() => card.querySelectorAll(".ss-row").length > 10); const y2 = tops();
+          return { before, moved, after, nos, via, y0, y1, y2, waiting, old, day: [8, 15, 16, 20].map(S.firstDay) };
+        } finally { R.route = was.route; window.tfRiskOk = was.risk; const c = document.getElementById("skPlanClear"); if (c) c.click(); localStorage.removeItem("tf:skiTours"); localStorage.removeItem("tf:skiPlanTour"); if (window.tfSnapTo) window.tfSnapTo("peek"); }
+      });
+      if (r.err) throw new Error(`no steps on the card: "${r.err}"`);
+      const bad = [];
+      if (!r.moved) bad.push("the test's drag didn't move the point");
+      if (r.after.join() !== r.before.join()) bad.push(`a point dropped past the steps stays there: ${r.after.join(", ")}`);
+      if (new Set(r.nos.filter((x) => x !== "!")).size !== r.nos.filter((x) => x !== "!").length || !r.nos.includes("!1")) bad.push(`steep spot numbers on the steps: ${r.nos.join(" ")}`);
+      if (r.via.join() !== "Ridge Trail,Lake Trail") bad.push(`Via names ${r.via.join(", ")}`);
+      if (!r.waiting || r.old) bad.push(r.old ? "the old tour's details stay while the new way is found" : "the card never said it was looking");
+      const held = (a, b) => a.some((y, k) => y > 0 && y < 844 && Math.abs(y - b[k]) <= 4);
+      if (!held(r.y0, r.y1) || !held(r.y1, r.y2)) bad.push(`the points moved on the screen (Start, next): ${r.y0}, ${r.y1}, then ${r.y2} px`);
+      if (r.day.join() !== "0,0,1,1") bad.push(`after 4 pm the Conditions open on day ${r.day.join(", ")} (0 today, 1 tomorrow)`);
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 600);
     await step(p, sport, "Saved tours: Undo, a full device, a broken list", async () => {
       const ids = await page.evaluate(async () => {
         const S = window.tfSki.trip, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
