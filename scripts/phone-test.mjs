@@ -9997,15 +9997,22 @@ async function japanLookCheck() {
       const a = d.areas.find((x) => /^SW Hokkaido/.test(x.name));
       // (9 a.m. yesterday in Japan: at most 39 h old, and never today's)
       const y = Math.floor((Date.now() + 9 * 3600e3) / DAY) * DAY - DAY;
-      a.forecast = null;
+      // (the network's ratings today: a light made from them would say "Not recommended" on complex terrain)
+      const jd = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+      a.forecast = { id: "jan-9999", title: "SW Hokkaido (Japan)", owner: "Japan Avalanche Network", tz: "Asia/Tokyo", url: "https://nadare.jp/", issued: new Date(Date.now() - 3600e3).toISOString(), validUntil: new Date(Date.now() + 30 * 3600e3).toISOString(), days: [{ date: jd, label: "Today", alp: 4, tln: 3, btl: 2 }], problems: [] };
       a.local = { owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no: "21", issued: new Date(y).toISOString(), url: "https://niseko.nadare.info/", text: "Gates may open this morning.", ring: [42.7, 140.5, 42.7, 140.9, 43, 140.9, 43, 140.5] };
       return json(r, { ...d, builtAt });
     });
     await p.ctx.route(/jma\.go\.jp|open-meteo/, (r) => r.abort());
+    // (a flat stand-in for the heights, 1,182 m: a tour's rating needs them)
+    const flat = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d"); x.fillStyle = "rgb(132,158,0)"; x.fillRect(0, 0, 1, 1); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+    await p.ctx.route(/elevation-tiles-prod\/terrarium|tiles\.mapterhorn\.com/, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }));
     await p.ctx.route(/nominatim|photon/, (r) => json(r, /photon/.test(r.request().url())
       ? { features: [{ properties: { name: "New Chitose Airport", osm_key: "aeroway", osm_value: "aerodrome", state: "Hokkaido", country: "Japan", countrycode: "JP" }, geometry: { coordinates: [141.69, 42.78] } }, { properties: { name: "Runway 1", osm_key: "aeroway", osm_value: "runway", countrycode: "JP" }, geometry: { coordinates: [141.69, 42.78] } }] }
       : [{ name: "New Chitose Airport", category: "aeroway", type: "aerodrome", lat: "42.78", lon: "141.69", display_name: "New Chitose Airport, Chitose, Hokkaido, Japan", address: { state: "Hokkaido", country: "Japan", country_code: "jp" }, importance: 0.5 }]));
-    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski"));
+      const w = (k, n, lo, hi) => ({ k, at: 1, n, c: [42.876, 140.66], lo, hi, cls: 3 });
+      localStorage.setItem("tf:avyAlert", "true"); localStorage.setItem("tf:skiWatch", JSON.stringify([w("t1", "High tour", 500, 1290), w("t2", "Low tour", 200, 400)])); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForFunction(() => window.tfSki && window.tfSkiAreas && window.tfSkiAreas.gateOf && window.tfJpAlerts && window.tfPlaceSearch && window.tfLeaflet, null, { timeout: 30_000 });
     await page.keyboard.press("Escape").catch(() => {});
@@ -10023,6 +10030,25 @@ async function japanLookCheck() {
     }
     await page.evaluate(() => { const g = document.querySelector("#skGate button"); if (g) g.click(); });
     await page.waitForFunction(() => /Kiroro/.test((document.querySelector("dialog.sa-dlg[open]") || {}).innerText || ""), null, { timeout: 5000 }).catch(() => bad.push("the button under the gate rule doesn't open the area's card"));
+    // Japan shows the network's own rating and its link, never our light made from it (alex 2027-01-02, "Yes, rating and link
+    // only"): on a tour's card, a spot and a watched tour's alert.
+    const LIGHT = "Normal caution|Extra caution|Not recommended|trip planner|Avaluator";
+    const tour = "hw-niseko-annupuri-kita-shamen-to-goshiki-onsen-loop";
+    await page.evaluate((i) => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); window.tfSki.open(window.tfSki.routes().find((x) => x.id === i)); }, tour);
+    await page.waitForFunction(() => /bulletin/.test((document.getElementById("skCheck") || {}).textContent || ""), null, { timeout: 20_000 }).catch(() => {});
+    const card = await page.evaluate((L) => { const e = document.getElementById("skDetail"), t = e.textContent; return { light: (new RegExp(L).exec(t) || [""])[0], title: [...e.querySelectorAll("[title]")].map((x) => x.title).filter((x) => new RegExp(L).test(x)).join(), check: (document.getElementById("skCheck") || {}).textContent }; }, LIGHT);
+    if (card.light || card.title) bad.push(`a tour's card in Japan still has our light: "${card.light || card.title}"`);
+    if (!/High in the alpine|Considerable in the treeline/.test(card.check || "")) bad.push("a tour's card in Japan has no network rating: " + String(card.check).slice(0, 120));
+    if (!/nadare\.jp|Japan Avalanche Network/.test(card.check || "")) bad.push("a tour's avalanche check in Japan has no link to the network: " + String(card.check).slice(0, 120));
+    await page.evaluate(() => window.tfSkiSpot(42.8759, 140.6596)).catch(() => {});
+    await page.waitForFunction(() => /Alpine here|Treeline here|Below treeline here/.test((document.getElementById("skSpot") || {}).textContent || ""), null, { timeout: 20_000 }).catch(() => bad.push("This spot in Japan never showed its rating"));
+    const spot = await page.evaluate((L) => (new RegExp(L).exec((document.getElementById("skSpot") || {}).textContent || "") || [""])[0], LIGHT);
+    if (spot) bad.push(`This spot in Japan still has our light: "${spot}"`);
+    // (the low tour's own band is Moderate: no alert, whatever its terrain or the alpine's rating)
+    await page.evaluate(() => { const b = document.querySelector(".notify-btn"); if (b) b.click(); });
+    await page.waitForFunction(() => /High tour/.test((document.getElementById("ntAvyItems") || {}).textContent || ""), null, { timeout: 15_000 }).catch(() => {});
+    const bell = await page.evaluate(() => [(document.getElementById("ntAvyItems") || {}).textContent || "", (document.getElementById("ntAvyWhere") || {}).textContent || ""]);
+    if (!/High tour\s*High in the alpine/.test(bell[0]) || /Low tour/.test(bell[0]) || new RegExp(LIGHT).test(bell.join())) bad.push("a tour watched in Japan doesn't ring from the network's own rating: " + bell.join(" | ").slice(0, 300));
     // The volcano's level leads the area's card, as it does on the tours there.
     const area = await page.evaluate(async () => {
       document.querySelectorAll("dialog[open]").forEach((d) => d.close());
