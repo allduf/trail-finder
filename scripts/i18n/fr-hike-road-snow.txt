@@ -1,0 +1,11 @@
+Little or no snow estimated at the start ||| Peu ou pas de neige estimée au départ
+Road at the start: ||| Chemin au départ :
+The road at the start is unpaved. ||| Le chemin au départ n'est pas asphalté.
+The app doesn't know whether the road or the parking is plowed. ||| L'application ne sait pas si le chemin ou le stationnement sont déneigés.
+Little or no snow estimated at the top ||| Peu ou pas de neige estimée au sommet
+Every hike found here has snow on the ground at its top today. ||| Toutes les randonnées trouvées ici ont de la neige au sol à leur sommet aujourd'hui.
+Times are estimates: 4 km an hour plus 1 h for every 500 m up, there and back on a one-way trail. ||| Les durées sont des estimations : 4 km à l'heure plus 1 h par 500 m de montée, aller-retour sur un sentier en aller simple.
+From OpenStreetMap's trails, with the parks' own grades where they give one. ||| Selon les sentiers d'OpenStreetMap, avec la cote du parc quand il en donne une.
+Tap a hike for its climb and time. ||| Touchez une randonnée pour sa montée et sa durée.
+Hiking in winter: a hike's card gives the snow estimated at its start and on the forest road there, and says the app doesn't know if the road is plowed. Ask counts the climb and the way back in a hike's time and lists hikes with little or no snow first. A park's name shows once on the map. ||| Randonnée en hiver : la fiche d'une randonnée donne la neige estimée à son départ et sur le chemin forestier qui y mène, et précise que l'application ne sait pas si le chemin est déneigé. Demander compte la montée et le retour dans la durée d'une randonnée et présente d'abord celles qui ont peu ou pas de neige. Le nom d'un parc s'affiche une seule fois sur la carte.
+The heights couldn't be read, so the time asked for is counted at 4 km an hour with no climb, there and back on a one-way trail. ||| Les altitudes n'ont pas pu être lues : la durée demandée est donc comptée à 4 km à l'heure sans la montée, aller-retour sur un sentier en aller simple.
