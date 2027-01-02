@@ -1253,6 +1253,9 @@ async function sportRun(sport, dev) {
       await page.waitForSelector("#skFrom:not([hidden]) [data-from=me]", { timeout: 5000 });
       if (!(await page.$("#skFrom [data-from=tap]")) || !(await page.$("#skFrom .ps-in"))) throw new Error("Go shows no Tap the map or search box");
       if (await page.evaluate(() => !!document.getElementById("navRoute") && !document.getElementById("navRoute").hidden)) throw new Error("Go started following before a start was picked");
+      // The card drawn again while it asks (the forecast or a terrain class coming in late: PR 1602's run, 2027-01-01) keeps the question.
+      await page.evaluate(() => { window.dispatchEvent(new CustomEvent("tf:ski-ates", { detail: { routes: [window.tfSki.trip.selected()] } })); });
+      if (!(await page.evaluate(() => { const f = document.getElementById("skFrom"); return !!f && !f.hidden && !!f.querySelector(".ps-in") && document.getElementById("skFollow").getAttribute("aria-expanded") === "true"; }))) throw new Error("the card was drawn again and closed Where do you start");
       await page.evaluate(() => { const i = document.querySelector("#skFrom .ps-in"); i.value = "Peak Express"; i.dispatchEvent(new Event("input", { bubbles: true })); });
       await page.waitForFunction(() => [...document.querySelectorAll("#skFrom .ps-hits button")].some((b) => /Lift top/.test(b.textContent) && /Peak Express/.test(b.textContent)), null, { timeout: 15000 });
       // A tour left on the map by the steps before is replaced: its "isn't saved" question is answered yes.
@@ -5359,8 +5362,10 @@ async function sportRun(sport, dev) {
       body: JSON.stringify({ up: { bromont: { name: "Bromont", page: "https://www.bromontmontagne.com/conditions-detaillees/", t: new Date().toISOString(),
         routes: [{ n: "Corridor d'ascension Brome", s: "open", g: "Versant du Village" }, { n: "Mielleuse", s: "closed", g: "Versant de la Côte Ouest" }] } } }) }));
     await step(p, sport, "Uphill routes: a resort's list from its own page", async () => {
-      await page.evaluate(() => { window.tfLeaflet.setView([45.302, -72.6385], 13, { animate: false }); return window.tfUphill.poll(); });
-      await page.waitForFunction(() => window.tfUphill.items("bromont").length === 1, null, { timeout: 15000 });
+      // A move made while the 3D map still ends its own (the spots opened in the step before) is put back at Whistler by it
+      // (map3d.js, syncing): asked again until the map is at Bromont (PR 1608's computer check, 2027-01-02).
+      const there = async () => { await page.evaluate(() => { window.tfLeaflet.setView([45.302, -72.6385], 13, { animate: false }); return window.tfUphill.poll(); }); return page.evaluate(() => window.tfUphill.items("bromont").length === 1); };
+      for (let i = 0, ok = await there(); !ok; i++) { if (i > 20) throw new Error(`Bromont's own list wasn't read; the map is at ${await page.evaluate(() => window.tfLeaflet.getCenter().toString())}`); await wait(600); ok = await there(); }
       await page.evaluate(() => window.tfUphill.open("Bromont"));
       await page.waitForFunction(() => /Bromont/.test((document.querySelector("dialog.uh-dlg[open] h2") || {}).textContent || ""), null, { timeout: 5000 }).catch(() => {});
       const t = await page.evaluate(() => (document.querySelector("dialog.uh-dlg[open]") || {}).textContent || "");
@@ -10959,6 +10964,8 @@ await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage pa
 await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await frenchTurnsCheck().catch((e) => results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+}
+if (mine("app checks 2")) {
 await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await huntTripClockCheck().catch((e) => results.push({ sport: "app", step: "Hunting trip: each day's legal light follows the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await tripMovedCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a moved trip moves its return time, reminder and asks to send the plan again", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -13317,6 +13324,8 @@ for (const dev of DEVICES) {
     // First Nation land in every sport (alex 2026-12-30): one switch, the same everywhere: scripts/fnland/check.mjs.
     await import("./fnland/check.mjs").then((m) => m.fnLandCheck({ phone, step, SITE, wait, SPORTS, results }))
       .catch((e) => results.push({ sport: "fnland", step: "First Nation land in every sport", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
+    if (mine("other hunts 2")) {
     // Deep phone test, round 6 (2026-12-25): its steps live in scripts/phone6/check.mjs.
     await import("./phone6/check.mjs").then((m) => m.phone6Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "Deep phone test, round 6", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -13326,9 +13335,14 @@ for (const dev of DEVICES) {
     // A new person's first look (alex 2026-12-28): scripts/first-look/check.mjs.
     await import("./first-look/check.mjs").then((m) => m.firstLookCheck({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "cards", step: "First look", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // alex's two recordings of 2027-01-01 (Loam Key, Today's read time, avalanche weather, Backcountry areas icon): scripts/recording0101/check.mjs.
+    await import("./recording0101/check.mjs").then((m) => m.recording0101Check({ phone, step, SITE, wait, SPORTS, wxThreeModels }))
+      .catch((e) => results.push({ sport: "cards", step: "Recordings of January 1", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     // The Plan button on the map (alex 2026-12-25, a friend couldn't find how to draw a ski route): scripts/plan-button/check.mjs.
     await import("./plan-button/check.mjs").then((m) => m.planButtonCheck({ phone, step, SITE, wait, SPORTS, DESK, PART }))
       .catch((e) => results.push({ sport: "planbutton", step: "Plan on the map", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
+    if (mine("other hunts 3")) {
     // Hiking bug hunt, Fable pass (2026-12-25): its steps live in scripts/hikehunt7/check.mjs.
     await import("./hikehunt7/check.mjs").then((m) => m.hikeHunt7Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "hikehunt7", step: "Hiking bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
@@ -13338,6 +13352,8 @@ for (const dev of DEVICES) {
     // Feature review of the shared features (2026-12-25): its steps live in scripts/review1225/check.mjs.
     await import("./review1225/check.mjs").then((m) => m.review1225Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "review", step: "Feature review", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
+    if (mine("other hunts 4")) {
     // Directions in every sport, hours at a spot, height difference, recent searches (alex 2026-12-25).
     await import("./upgrades1225/check.mjs").then((m) => m.upgrades1225Check({ phone, step, SITE, wait, SPORTS }))
       .catch((e) => results.push({ sport: "upgrades", step: "Directions, hours, height, recent searches", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
