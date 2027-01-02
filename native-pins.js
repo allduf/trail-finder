@@ -69,6 +69,15 @@
     }
     return null;
   };
+  // The icon as the flat map colours it: a colour set by the page's style sheet (the big hut pin's white house, winter.js
+  // ".sk-hutpin svg { fill: #fff }") isn't in the icon's own markup, so the picture drawn from it came out black on the
+  // phone's 3D map (alex's recordings, 2027-01-01: white houses on the flat map, black ones in native 3D). Each part's
+  // fill and stroke are written on the copy, as the page shows them.
+  const svgOut = (svg) => {
+    const c = svg.cloneNode(true), src = [svg, ...svg.querySelectorAll("*")], dst = [c, ...c.querySelectorAll("*")];
+    src.forEach((e, i) => { const cs = getComputedStyle(e); for (const a of ["fill", "stroke"]) if (cs[a]) dst[i].setAttribute(a, cs[a]); });
+    return c.outerHTML;
+  };
   function look(el) {
     const box = boxOf(el);
     if (!box) return null;
@@ -81,7 +90,7 @@
     const o = { bg: cs.backgroundColor, w, h, round: /%/.test(cs.borderTopLeftRadius) ? parseFloat(cs.borderTopLeftRadius) >= 50 : br >= Math.min(w, h) / 2 - 0.5, br,
       bw: parseFloat(cs.borderTopWidth) || 0, bc: cs.borderTopColor, fg: cs.color, font: cs.font,
       text: chip ? (cs.textTransform === "uppercase" ? box.textContent.trim().toUpperCase() : box.textContent.trim()) : text,
-      svg: svg ? svg.outerHTML : "", sw: svg ? svg.getBoundingClientRect().width || 16 : 0, sh: svg ? svg.getBoundingClientRect().height || 16 : 0 };
+      svg: svg ? svgOut(svg) : "", sw: svg ? svg.getBoundingClientRect().width || 16 : 0, sh: svg ? svg.getBoundingClientRect().height || 16 : 0 };
     // A chip with a line icon and words (a resort's slackcountry chip, "Whistler Blackcomb · 25 lines", whose skier emoji
     // the page draws as a line icon): its words are drawn too, in a pill, not an empty stretched oval (alex 2026-12-13,
     // iPhone native 3D over Whistler: "Peak to Peak look weird").
