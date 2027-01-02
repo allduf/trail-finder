@@ -113,6 +113,7 @@ dialog.live .lv-pin { flex: none; }
   let me = ls.get("liveShare", null);
   if (me && !(me.until > Date.now())) { me = null; ls.set("liveShare", null); }
   let watch = null, lastFix = null, fixAt = 0, lastSent = 0, sendErr = "", sending = false;
+  let putting = "";   // the secret of the share whose position is on its way
   const sharing = () => !!me;
 
   function startGps() {
@@ -158,6 +159,7 @@ dialog.live .lv-pin { flex: none; }
     if (Date.now() - fixAt > OLD_FIX_MS) { if (force || meetDirty) freshFix(); return; }
     if (!force && !(meetDirty && ext !== false) && Date.now() - lastSent < sendMs()) return;   // a server without meeting spots: no send at each fix
     sending = true;
+    const mine = me;   // this share: Stop sharing can be tapped at any wait below
     const c = lastFix.coords;
     const args = {
       p_grp: me.grp, p_id: me.id, p_secret: me.secret, p_name: me.name, p_sport: sportNow(),
@@ -166,21 +168,27 @@ dialog.live .lv-pin { flex: none; }
     };
     // Battery only in a group ride (privacy.html says so)
     if (ride() && (!bat || Date.now() - bat.at > 60000)) await readBattery();
+    if (me !== mine) { sending = false; if (me) send(true); return; }   // stopped meanwhile: nothing goes (2027-01-02)
     const extra = {};
     if (ride() && bat && Date.now() - bat.at < 5 * 60000) extra.p_battery = bat.v;
     const meetNow = meetDirty;
+    putting = mine.secret;
     if (meetNow) extra.p_meet = me.meet ? { lat: me.meet.lat, lon: me.meet.lon } : {};
     try {
       if (ext !== false && Object.keys(extra).length) {
         try { await rpc("live_put", { ...args, ...extra }); ext = true; if (meetNow) { meetDirty = false; myMeetAt = Infinity; } }
-        catch (e) { if (ext === true || !noExt(e)) throw e; ext = false; await rpc("live_put", args); }
+        catch (e) { if (ext === true || !noExt(e)) throw e; ext = false; if (me === mine) await rpc("live_put", args); }
       } else await rpc("live_put", args);
       lastSent = Date.now(); sendErr = ext === false && meetDirty ? "The meeting spot couldn't be shared: the server doesn't take it yet." : "";
     } catch (e) {
       // The no-signal id still has an older share in this group (not stopped yet, or ended on this phone only): a new id.
-      if (me && me.nid && /not yours/.test(e.raw || "")) { me.id = rand(12); me.nid = false; ls.set("liveShare", me); nativeLive(); sending = false; return send(true); }
+      if (me && me === mine && me.nid && /not yours/.test(e.raw || "")) { me.id = rand(12); me.nid = false; ls.set("liveShare", me); nativeLive(); sending = false; putting = ""; return send(true); }
       sendErr = navigator.onLine === false ? "No signal: it sends again as soon as there is." : e.message; lastSent = Date.now() - sendMs() / 2;
     }
+    putting = "";
+    // Stopped while this position was on its way: it may have reached the server after the stop and put the dot back, so
+    // the stop goes again now that it is answered (2027-01-02: friends could still see it for up to 2 hours).
+    if (me !== mine) { sending = false; lastSent = 0; sendErr = ""; sendStop({ p_grp: args.p_grp, p_id: args.p_id, p_secret: args.p_secret }); if (me) send(true); else render(); return; }
     sending = false;
     render();
   }
@@ -234,20 +242,34 @@ dialog.live .lv-pin { flex: none; }
   // (ADV bug hunt T9). Kept 2 hours at most: the server drops a share by then anyway.
   // Each stop is kept (by its secret: one per share) until the server took it, and sent again at the next answer from
   // the server or when signal comes back.
+  // And once more LATE_MS after the tap, whatever the first answer was: a position sent just before (here, or by the
+  // app's own GPS, which waits 15 s at most) can't be called back, and read after the stop it would put the dot back.
+  // Kept on the phone until then, so closing the app right after doesn't lose it. done: when the server took one.
+  const LATE_MS = 20000;
   const stopsQ = () => (ls.get("liveStops", []) || []).filter((x) => x && x.p_secret && Date.now() - x.at < 2 * 3600000);
   function sendStop(a) {
     ls.set("liveStops", [...stopsQ().filter((x) => x.p_secret !== a.p_secret), { ...a, at: Date.now() }].slice(-5));
     flushStops();
   }
-  let stopping = false;
+  let stopping = false, stopMore = false, stopT = 0;
+  const stopDue = (x) => !x.done || Date.now() >= x.at + LATE_MS;
   async function flushStops() {
-    if (stopping || navigator.onLine === false) return;
-    stopping = true;
+    if (stopping) { stopMore = true; return; }
+    if (navigator.onLine === false) return;
+    stopping = true; stopMore = false;
+    let failed = false;
     try {
-      for (const { at, ...a } of stopsQ()) {
-        try { await rpc("live_stop", a); ls.set("liveStops", stopsQ().filter((x) => x.p_secret !== a.p_secret)); } catch { break; }
+      for (const { at, done, ...a } of stopsQ().filter(stopDue)) {
+        const last = Date.now() >= at + LATE_MS && putting !== a.p_secret;
+        try { await rpc("live_stop", a); } catch { failed = true; break; }
+        // (at: one stopped again meanwhile stays)
+        ls.set("liveStops", stopsQ().flatMap((x) => (x.p_secret !== a.p_secret || x.at !== at ? [x] : last ? [] : [{ ...x, done: Date.now() }])));
       }
     } finally { stopping = false; }
+    if (stopMore && !failed) return flushStops();
+    clearTimeout(stopT);
+    const left = stopsQ();
+    if (left.length) stopT = setTimeout(flushStops, Math.max(1000, failed ? POLL_MS : Math.min(...left.map((x) => (stopDue(x) ? POLL_MS : x.at + LATE_MS - Date.now())))));
   }
   window.addEventListener("online", flushStops);
   setTimeout(flushStops, 3000);
