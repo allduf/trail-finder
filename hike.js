@@ -1377,13 +1377,13 @@ out center tags qt;`;
     } catch {}
     return demHeights(pts).catch(() => []);
   }
-  // The unpaved road at the start (within 150 m), from the zone's forest roads file: its name and its points.
+  // The unpaved road at the start (within 60 m), from the zone's forest roads file: its name and its points.
   async function roadAt(ll, h) {
     const z = zoneAt(ll[0], ll[1]);
     if (!z || z.chunk) return null;
     const f = await Promise.resolve(nightly(`roads-${z.id}.json`)).catch(() => null);
     if (!f || !f.osm) return null;
-    let best = null, bd = 0.15;
+    let best = null, bd = 0.06;   // the start is on the road: not a road that only passes near
     // Never the hike's own trail (an old road mapped as a track is in both files), by its id or its name.
     const own = new Set(h.ways.map((w) => String(w.id))), mine = nameKey(h.name);
     const ways = Object.entries(f.osm).filter(([id, w]) => w && w.tags && w.g && forestRoad(w.tags) && !own.has(String(id).replace(/^\D+/, "")) && !(mine && nameKey(w.tags.name) === mine)).map(([, w]) => ({ t: w.tags, g: pairs(w.g) }));
@@ -1421,9 +1421,11 @@ out center tags qt;`;
   // Asked once the top is known to have snow (the start is lower: with none up top there is none to tell of).
   function askRoad(h) {
     const i = h.info, t = i && i.top, ht = i && i.ht;
-    if (!t || t === "loading" || !ht || ht === "loading" || !(t.snow >= 0.01) || i.road !== undefined) return;
-    i.road = "loading";
-    roadSnow(h, ht).catch(() => null).then((r) => { i.road = r; if (cur && cur.id === h.id) renderHike(h); });
+    if (!t || t === "loading" || !ht || ht === "loading" || !(t.snow >= 0.01)) return;
+    // A read that failed (no signal) is asked again after 20 s, as the heights are.
+    if (i.road !== undefined && !(i.road === null && i.roadFail && Date.now() - i.roadFail > 20000)) return;
+    i.road = "loading"; i.roadFail = 0;
+    roadSnow(h, ht).catch(() => { i.roadFail = Date.now(); return null; }).then((r) => { i.road = r; if (cur && cur.id === h.id) renderHike(h); });
   }
   const clockAt = (ms) => new Date(ms).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" });
   function roadHtml(r) {
@@ -2753,7 +2755,8 @@ out center tags qt;`;
       const rain2 = hr.precipitation ? hr.time.reduce((s, t, k) => (ms(t) > Date.now() - 2 * 864e5 && ms(t) <= Date.now() ? s + (hr.precipitation[k] || 0) : s), 0) : null;
       const lo24 = hr.temperature_2m ? Math.min(...hr.time.map((t, k) => (ms(t) > Date.now() - 864e5 && ms(t) <= Date.now() + 864e5 ? hr.temperature_2m[k] : Infinity)).filter((v) => v != null)) : null;
       const sm = ["soil_moisture_0_to_1cm", "soil_moisture_1_to_3cm", "soil_moisture_3_to_9cm"].map((k) => (hr[k] ? hr[k][at] : null));
-      todayCache.set(x.h.id, { at: Date.now(), hi: x.t.hi, lo: x.t.lo, snow: hr.snow_depth ? hr.snow_depth[at] || 0 : null, t: hr.temperature_2m ? hr.temperature_2m[at] : null,
+      todayCache.set(x.h.id, { at: Date.now(), hi: x.t.hi, lo: x.t.lo, snow: hr.snow_depth && hr.snow_depth[at] != null ? hr.snow_depth[at] : null,   // no value for the hour: not read, never "no snow"
+        t: hr.temperature_2m ? hr.temperature_2m[at] : null,
         pop: di >= 0 && w.daily.precipitation_probability_max && w.daily.precipitation_probability_max[di] != null ? Math.round(w.daily.precipitation_probability_max[di]) : null, warn: warns[i] || [],
         rain2, lo24: isFinite(lo24) ? lo24 : null, hot: (() => { const l = (hr.temperature_2m || []).slice(-24).filter((v) => v != null); return l.length ? Math.max(...l) : null; })(), /* today's warmest hour up top: rain or snow */ soil: sm.every((v) => v != null) ? 0.5 * sm[0] + 0.3 * sm[1] + 0.2 * sm[2] : null });
     });
