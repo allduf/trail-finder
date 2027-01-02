@@ -271,14 +271,14 @@ A command that deletes files or throws changes away can stop and wait until alex
   and so on, and "phone" passes only when every part did. `scripts/ci/parts.mjs` says what runs where. A new check goes
   inside one of the `mine("...")` groups at the end of `phone-test.mjs`; a new group needs no entry (it runs in part 1).
   "switch" runs in two parts side by side the same way. While another change has its
-  turn in the merge line, all the ones that don't (unless `urgent`) share one queue of 6 machines (job "room"): theirs can take
+  turn in the merge line, all the ones that don't (unless `urgent`) share one queue of 12 machines (job "room"): theirs can take
   hours, and are run again on their turn. So don't wait for them to get in line, and don't push small extras once in line. Never let a gate job pass on a part that was skipped,
   cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
 - Every new test is quick or split (alex 2026-12-30: "Every new test that we're gonna build in the future will need to be
   optimized in one or split in many machines"). Under 20 min on its machine, set-up not counted; the "phone" check
   warns over 20 and fails over 30. In this order: make it quick (wait for the thing itself, not a fixed time; share one
   opened page between steps; data played by the test, not the network), check that no other test does the same already,
-  then split it with a matrix and a gate job (`scripts/ci/parts.mjs`). GitHub gives us 20 machines at once and 5 Macs, so
+  then split it with a matrix and a gate job (`scripts/ci/parts.mjs`). GitHub gives us 40 machines at once (Pro, alex 2027-01-01) and 5 Macs, so
   no more parts than needed. Never faster by dropping or loosening a check. Put a new test's minutes in the pull request text.
 - "Screens" (`.github/workflows/visual-check.yml`, `scripts/visual-check.mjs`, alex 2026-12-10) takes the same screens on
   main and on the pull request in every sport, at iPhone and computer size (fixed data and clock, no map pictures), and
@@ -322,7 +322,7 @@ A command that deletes files or throws changes away can stop and wait until alex
   requests on `claude/` branches with a real failure over 60 min old that their thread hasn't fixed, fixes one per hour and
   pushes an "Auto-fix: <check>: <cause>" commit (at most 2 per pull request). It never loosens a test, wording or avalanche
   check, never merges, and never comments or emails. Label a pull request `no-auto-fix` to keep it out.
-- At most 2 heavy test runs at once (app builds and simulator tests): each heavy job `needs: slot`, a small job that runs
+- At most 3 heavy test runs at once (app builds and simulator tests): each heavy job `needs: slot`, a small job that runs
   `scripts/ci/heavy-slot.sh`. A new workflow with a simulator or an app build gets the same slot job, and its name goes in
   `HEAVY` there and in the `workflows:` list of `auto-retry.yml` (not the Test Lab ones, "Real phones (Android)" and "Real iPhone": a re-run uses another of the day's free real-device runs).
 
