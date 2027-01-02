@@ -19,7 +19,9 @@
 // node scripts/ci/merge-line.mjs --test   its own checks, no network
 // node scripts/ci/merge-line.mjs --dry    what it would do now (needs gh)
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 export const CONTEXT = "merge line";
 const TURN = "Its turn";
@@ -71,6 +73,23 @@ export const lost = (jobs) => jobs.some((j) => ["failure", "timed_out"].includes
 
 // "pending": held by a concurrency group. A job that only waits for a free machine says "queued".
 export const inQueue = (jobs) => jobs.some((j) => j.status === "pending");
+// A test job that left the shared queue and then got no machine for over an hour: GitHub lost it. It still holds its name
+// in that queue, so the same part of every other waiting change waits behind it (2027-01-02: one job of PR 1611 and one
+// of PR 1615 held "conditions" and "website" for over six hours, with half the machines free). Not a Mac job: those
+// wait for one of 5 Macs, and the line asks again for them its own way.
+// The hour counts from the look that first saw the job waiting for a machine: GitHub's own times for a job don't move
+// when it leaves the shared queue, where a long wait is normal. `seen` (job id -> that look's time) is kept between looks.
+const NO_MACHINE_MIN = 60;
+export function noMachine(jobs, seen, now = Date.now()) {
+  let gone = false;
+  for (const j of jobs) {
+    if (j.status !== "queued" || j.runner_name || (j.labels || []).some((l) => /^(macos|xcode)/.test(l))) continue;
+    seen[j.id] ??= now;
+    seen.live?.add(String(j.id));
+    if (now - seen[j.id] > NO_MACHINE_MIN * 60000) gone = true;
+  }
+  return gone;
+}
 
 // Where a pull request's checks stand on its newest commit. runs: the newest pull_request run of each workflow.
 export function checks(p) {
@@ -183,6 +202,7 @@ function selfTest() {
   ok("new code after the review", [pr(1, { commits: [commit("aaaaaaa1"), commit("b", true), commit("c")] })], null, null, { 1: /New code/ });
   ok("a review of some other commit", [pr(1, { commits: [commit("ddddddd1")] })], null, null, { 1: /not in this/ });
   ok("cancelled twice: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "cancelled", 2)] }), pr(2)], 2, "merge", { 1: /Phone test/ });
+  ok("stopped with a part that had failed: not asked for again, the next one goes", [pr(1, { turn: true, runs: [{ ...run("Phone test", "cancelled"), lost: true, neverRan: true }] }), pr(2)], 2, "merge", { 1: /Phone test/ });
   ok("cancelled twice, but it never got its machines: again", [pr(1, { turn: true, runs: [{ ...run("Phone test", "cancelled", 2), neverRan: true }] }), pr(2)], 1, "rerun");
   ok("held again and again: the next one goes", [pr(1, { turn: true, runs: [run("Phone test", "action_required", 4)] }), pr(2)], 2, "merge", { 1: /By hand/ });
   ok("held and can't be started: the next one goes", [pr(1, { turn: true, turnMin: 60, runs: [run("Phone test", "action_required")] }), pr(2)], 2, "merge", { 1: /By hand/ });
@@ -225,6 +245,14 @@ function selfTest() {
   const queue = (what, list, want) => { const good = inQueue(list.map((status) => ({ status }))) === want; console.log(`${good ? "✓" : "✗"} ${what}`); if (!good) fails++; };
   queue("a test held in the shared queue: started again on its turn", ["completed", "in_progress", "pending"], true);
   queue("tests that only wait for a machine: kept", ["completed", "in_progress", "queued"], false);
+  const T = Date.parse("2027-01-02T10:30:00Z"), lostJob = { id: 7, status: "queued", runner_name: null, labels: ["ubuntu-24.04"], started_at: "2027-01-02T03:46:18Z" };
+  const waits = (what, j, mins, want) => { const seen = {}; let got; for (const m of mins) got = noMachine([{ ...lostJob, ...j }], seen, T + m * 60000); console.log(`${got === want ? "✓" : "✗"} ${what}`); if (got !== want) fails++; };
+  waits("no machine an hour after it was first seen waiting for one: its run starts again", {}, [0, 30, 61], true);
+  waits("just out of the shared queue after hours in it: kept", {}, [0], false);
+  waits("no machine for half an hour: kept", {}, [0, 30], false);
+  waits("still in the shared queue: kept", { status: "pending" }, [0, 61], false);
+  waits("on a machine: kept", { status: "in_progress", runner_name: "GitHub Actions 1" }, [0, 61], false);
+  waits("waiting for a Mac: not this rule", { labels: ["macos-15"] }, [0, 61], false);
   ok("native.js waits for the app checks that run on it", [pr(1, { files: ["native.js"], runs: [run("Phone test", "success"), run("Low power 3D")] })], 1, "wait");
   const app = ["ios-app/App.swift"];
   ok("apps wait for Low power 3D and Signal test", [pr(1, { files: app })], 1, "wait");
@@ -256,12 +284,21 @@ async function main(dry) {
     return [...newest.values()].map((r) => { const app = wantsMac(r.name), none = app && ["failure", "cancelled"].includes(r.conclusion) && noMac(r.id);
       return { id: r.id, name: r.name, status: r.status, conclusion: none ? "failure" : r.conclusion, attempt: r.run_attempt,
       doneMin: minutes({ created_at: r.updated_at }),
-      lost: r.name === "Phone test" && r.status !== "completed" && lost(jobsOf(r.id)),
+      // Also once it was stopped: a stopped run with a part that ran and failed stays failed, and is not asked for again.
+      lost: r.name === "Phone test" && (r.status !== "completed" || r.conclusion === "cancelled") && lost(jobsOf(r.id)),
+      noMachine: r.name === "Phone test" && r.status !== "completed" && noMachine(jobsOf(r.id), waiting),
       neverRan: r.name === "Phone test" && r.conclusion === "cancelled" && jobsOf(r.id).some((j) => j.conclusion === "cancelled" && !j.runner_name), ...(app && {
         noMac: none,
         noMacYet: r.status !== "completed" && r.run_attempt > 1 && jobsOf(r.id).some((j) => j.status === "queued" && !j.runner_name && j.labels.some((l) => /^(macos|xcode)/.test(l))) }) }; });
   };
-  const jobsOf = (id) => api(`/actions/runs/${id}/jobs?per_page=100`).jobs;
+  // Jobs seen waiting for a machine, and when first (noMachine above): kept on the machine between the looks of one watch
+  // (up to six hours, one watch at a time: merge-line.yml). A new watch starts the hour again.
+  const waitFile = join(process.env.RUNNER_TEMP || tmpdir(), "merge-line-no-machine.json");
+  let waiting = {};
+  try { waiting = JSON.parse(readFileSync(waitFile, "utf8")); } catch {}
+  Object.defineProperty(waiting, "live", { value: new Set(), enumerable: false });
+  const seenJobs = new Map();   // one read per run and look
+  const jobsOf = (id) => seenJobs.get(id) || seenJobs.set(id, api(`/actions/runs/${id}/jobs?per_page=100`).jobs).get(id);
   const noMac = (id) => onlyNoMac(jobsOf(id), (j) => api(`/check-runs/${j.id}/annotations`));
 
   // Main taken in by a workflow (this line, "Fix PR conflicts"), so nobody wrote code in it. A merge made by anyone else,
@@ -343,6 +380,22 @@ async function main(dry) {
     try { api(`/actions/runs/${r.id}/rerun-failed-jobs`, "POST"); break; }
     catch (e) { console.log(`::warning::could not ask again for "${r.name}" (run ${r.id}): ${why(e)}`); }
   }
+  // "force": a plain cancel still waits for a machine for the jobs that run whatever happens ("phone", "computer"), and
+  // the next run waits for that (over 15 min on 2026-12-31, with all 20 machines busy).
+  const stop = (r) => api(`/actions/runs/${r.id}/force-cancel`, "POST");
+  const ended = async (r) => { for (let i = 0; i < 24 && r.status !== "completed"; i++) { await sleep(5); r.status = api(`/actions/runs/${r.id}`).status; } };
+  // A test job GitHub never gave a machine (noMachine above), on any change in line: its run stops, and the parts that
+  // did not pass start again. One at a look.
+  for (const id of Object.keys(waiting)) if (!waiting.live.has(id)) delete waiting[id];   // got a machine, or its run ended
+  try { writeFileSync(waitFile, JSON.stringify(waiting)); } catch {}
+  const gone = prs.flatMap((x) => x.runs).find((r) => r.noMachine);
+  if (gone) try {
+    stop(gone);
+    await ended(gone);
+    // One with a part that ran and failed is only stopped, which frees the queue: the line never runs a failed test again.
+    if (!gone.lost) api(`/actions/runs/${gone.id}/rerun-failed-jobs`, "POST");
+    console.log(`  "Phone test" (run ${gone.id}) had a job with no machine for over ${NO_MACHINE_MIN} min: ${gone.lost ? "stopped (a part had failed)" : "started again"}`);
+  } catch (e) { console.log(`::warning::could not start "Phone test" (run ${gone.id}) again: ${why(e)}`); }
   const p = d.leader;
   if (!p) return;
   if (d.act !== "update") setStatus(p, d.states.get(p.number).state, d.states.get(p.number).text);
@@ -351,14 +404,11 @@ async function main(dry) {
   // Its turn came and it already has the newest main, so no new run starts: if its phone test waits in the queue
   // of the changes that don't have their turn (job "room" in phone-test.yml), it starts again with every machine it needs.
   // Runs started on its turn never wait there. Not started again in time: the next look does it ("cancelled").
-  // "force": a plain cancel still waits for a machine for the jobs that run whatever happens ("phone", "computer"), and
-  // the next run waits for that (over 15 min on 2026-12-31, with all 20 machines busy).
-  const stop = (r) => api(`/actions/runs/${r.id}/force-cancel`, "POST");
-  const slow = d.act === "wait" && p.runs.find((r) => r.name === "Phone test" && r.status !== "completed");
+  const slow = d.act === "wait" && p.runs.find((r) => r.name === "Phone test" && r.status !== "completed" && r.id !== gone?.id);
   if (slow) try {
     if (!inQueue(jobsOf(slow.id))) return;
     stop(slow);
-    for (let i = 0; i < 24 && slow.status !== "completed"; i++) { await sleep(5); slow.status = api(`/actions/runs/${slow.id}`).status; }
+    await ended(slow);
     api(`/actions/runs/${slow.id}/rerun`, "POST");
     console.log(`  "Phone test" (run ${slow.id}) leaves the queue and starts again`);
   } catch (e) { console.log(`::warning::could not take "Phone test" (run ${slow.id}) out of the queue: ${why(e)}`); }

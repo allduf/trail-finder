@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 const WARN_MIN = 20, MAX_MIN = 30;
-const SETUP = /^(Set up job|Complete job|Post |Run actions\/|Install |Keep |Add |Trim |Version number|Get main)/;
+const SETUP = /^(Set up job|Complete job|Post |Run actions\/|Install |Keep |Take the saved |Does this change |Add |Trim |Version number|Get main)/;
 
 export function times(jobs) {
   return jobs.map((j) => {
@@ -21,6 +21,11 @@ export function times(jobs) {
     return { job: j.name, step: steps[0]?.name || "", min: steps.reduce((n, s) => n + s.min, 0) };
   }).filter((t) => t.min >= 0.5).sort((a, b) => b.min - a.min);
 }
+// Did the plan skip the tests? Every job that asked it has skipped steps, and at least one job asked.
+export function shortRun(jobs) {
+  const asked = jobs.filter((j) => (j.steps || []).some((s) => s.name.startsWith("Does this change reach this test?")));
+  return asked.length > 0 && asked.every((j) => j.steps.some((s) => s.conclusion === "skipped"));
+}
 const level = (t) => (t.min > MAX_MIN ? "error" : t.min > WARN_MIN ? "warning" : "");
 
 if (process.argv.includes("--test")) {
@@ -28,6 +33,9 @@ if (process.argv.includes("--test")) {
   const got = times([{ name: "quick", steps: [step("Test", 12)] }, { name: "slow", steps: [step("Test", 12), step("Other test", 12)] }, { name: "far too slow", steps: [step("Test", 41)] },
     { name: "slow download", steps: [step("Install the test browser", 40), step("Test", 10)] }, { name: "gate", steps: [step("Every part passed", 0)] }, { name: "skipped", steps: [] }]);
   const text = got.map((t) => `${t.job}:${level(t)}`).join(" "), want = "far too slow:error slow:warning quick: slow download:";
+  const ask = { name: "Does this change reach this test? (scripts/ci/test-plan.mjs)", conclusion: "success" }, skipped = { name: "Test", conclusion: "skipped" }, ran = { name: "Test", conclusion: "success" };
+  const short = shortRun([{ name: "a", steps: [ask, skipped] }, { name: "gate", steps: [ran] }]) && !shortRun([{ name: "a", steps: [ask, skipped] }, { name: "b", steps: [ask, ran] }]) && !shortRun([{ name: "gate", steps: [skipped] }]);
+  if (!short) { console.log("✗ Test times: a run whose tests were all skipped by the plan isn't told from one with no test"); process.exit(1); }
   console.log(text === want ? "✓ Test times: a slow test is seen, a slow download isn't counted" : `✗ Test times: ${text}, expected ${want}`);
   process.exit(text === want ? 0 : 1);
 }
@@ -35,7 +43,11 @@ if (process.argv.includes("--test")) {
 const { GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT = "1" } = process.env;
 const { jobs } = JSON.parse(execFileSync("gh", ["api", `repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100`], { encoding: "utf8", maxBuffer: 1 << 26 }));
 const list = times(jobs);
-if (!list.length) { console.log("✗ No test found in this run: its step names changed?"); process.exit(1); }
+if (!list.length) {
+  // A pull request that can't touch the app or the tests (scripts/ci/test-plan.mjs): every job skipped its browser steps.
+  if (shortRun(jobs)) { console.log("✓ Shorter test: this change can't reach the app or the long tests, so none of them ran."); process.exit(0); }
+  console.log("✗ No test found in this run: its step names changed?"); process.exit(1);
+}
 for (const t of list) {
   console.log(`${t.min.toFixed(1).padStart(5)} min  ${t.job}: ${t.step}`);
   if (level(t)) console.log(`::${level(t)}::"${t.job}" took ${Math.round(t.min)} min (target: under ${WARN_MIN}, limit ${MAX_MIN}). Make it faster or split it (scripts/ci/parts.mjs). Usually quicker? Then the machine was slow: run that job again.`);

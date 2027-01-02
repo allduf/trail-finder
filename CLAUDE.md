@@ -273,13 +273,24 @@ A command that deletes files or throws changes away can stop and wait until alex
   "switch" runs in four parts side by side the same way. While another change has its
   turn in the merge line, all the ones that don't (unless `urgent`) share one queue of 10 machines (job "room"): theirs can take
   hours, and are run again on their turn. So don't wait for them to get in line, and don't push small extras once in line. Never let a gate job pass on a part that was skipped,
-  cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
+  cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with; in the shorter test
+  the parts run and pass, and only their browser steps are skipped).
 - Every new test is quick or split (alex 2026-12-30: "Every new test that we're gonna build in the future will need to be
   optimized in one or split in many machines"). Under 20 min on its machine, set-up not counted; the "phone" check
   warns over 20 and fails over 30. In this order: make it quick (wait for the thing itself, not a fixed time; share one
   opened page between steps; data played by the test, not the network), check that no other test does the same already,
   then split it with a matrix and a gate job (`scripts/ci/parts.mjs`). GitHub gives us 40 machines at once (Pro, alex 2027-01-01) and 5 Macs, so
   no more parts than needed. Never faster by dropping or loosening a check. Put a new test's minutes in the pull request text.
+- Shorter test (alex 2027-01-02, "Ok" to it for updates that don't touch the app): `scripts/ci/test-plan.mjs` looks at the
+  files a pull request changes, and each job of `phone-test.yml` asks it before its browser steps. Files that can't reach
+  the app (notes, `.claude/`, workflows, the line's scripts, `ios-test/`) skip the long tests; a test's own script runs that
+  test only; the legal and help pages run the phone and computer tests. Any doubt means the full test: the app's pages and
+  scripts, `data/`, `vendor/`, the French, the native apps, `supabase/`, `phone-test.yml`, the scripts that build the website
+  and any file it doesn't know always get every test. The checks that need no browser (wording, pins, French, parts) always
+  run, and "phone" and "computer" still report on every pull request. `node scripts/ci/test-plan.mjs --why <files>` says what
+  would run. Never add a file to its `QUIET` list to get a pull request through faster.
+- Test machines take the browser and its system files from a copy saved on main each week ("Test browser",
+  `.github/workflows/test-browser.yml`, `scripts/ci/test-browser.sh`): a new test job installs its browser with that script.
 - "Screens" (`.github/workflows/visual-check.yml`, `scripts/visual-check.mjs`, alex 2026-12-10) takes the same screens on
   main and on the pull request in every sport, at iPhone and computer size (fixed data and clock, no map pictures), and
   comments the before | after | difference pictures of any screen that changed. Required since 2026-12-30 (alex's pick):
@@ -299,15 +310,26 @@ A command that deletes files or throws changes away can stop and wait until alex
     fixed since, merge main in.
   - GitHub had no Mac free for an iPhone test (cancelled after 15 minutes, nothing ran): the line asks again every half
     hour, up to 12 tries in all, so no thread restarts it. A test that ran and failed is never run again by the line.
+  - A test job that left the shared queue and got no machine for over an hour (GitHub lost it, and it holds that part of
+    the queue for every waiting change): the line stops that run and starts its unfinished parts again, on any change in line (only stopped when a part had failed).
   - Label `hold` keeps one out (waiting for alex, or for a written permission). Only what it waits for takes it off.
   - A change under `videos/` gets in only with the label `video-ok`, put on after alex watched the video and said yes.
   - No commit message says "skip ci" in brackets: the squash merge copies it, and then neither the website publish nor the
     app builds start (PR 1543).
   - Label `urgent` goes first: only for something broken live. Never set a "merge line" status by hand.
+- Fewer, bigger updates (alex 2027-01-02: "we should try to make few bigger fixes rather than many small one"): every update
+  takes a whole turn of tests, however small. Before you open a pull request, look at the open ones:
+  - Fixes for the same sport or area go in one pull request. If yours is still far from its turn, add the new fix to it instead of
+    opening another: finish and review it first, then push and name the new commit in the code review line. Auto-merge stays
+    on, so it keeps its place (turning it off and on sends it to the back).
+    Another thread's: ask that thread, never push to its branch.
+  - 3D, avalanche and alarms each stay in their own pull request. A crash, a wrong closure or another safety fix goes alone
+    and first: don't hold it back to fill an update.
+  - Small enough for one proper code review: about 500 changed lines, more only when most are data or French. Past that, open the next one.
 - Before a pull request merges on its own, its thread runs an independent code review (`/code-review`) and fixes
   what it finds.
 - Every pull request runs the phone check, also one that only touches `data/`, `supabase/` or `.md` files: main requires
-  it, and a run started by hand does not count for the merge (PR 1249).
+  it, and a run started by hand does not count for the merge (PR 1249). One that can't touch the app gets the shorter test (above).
 - Changes under `ios-app/` or `android-app/` need new iPhone and Android builds: start both after merging and tell
   alex the build numbers.
 - The "Fix PR conflicts" workflow (`.github/workflows/pr-fix.yml`) merges main into open pull requests, and moves

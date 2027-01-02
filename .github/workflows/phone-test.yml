@@ -18,6 +18,11 @@ on:
     # Every pull request, data and text only ones too since 2026-12-29: main requires this check, and a run started by
     # hand does not count for the merge (PR 1249 waited forever), so such a one could never merge by itself.
   workflow_dispatch:
+    inputs:
+      changed:
+        description: "Try the shorter test: files to count as changed (spaces between), for example CLAUDE.md. Empty = every test"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -81,13 +86,21 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # with main, to see what this pull request changes
+      - name: Does this change reach this test? (scripts/ci/test-plan.mjs)
+        # A pull request that can't touch the app or this test skips the browser steps below (alex 2027-01-02).
+        id: plan
+        run: node scripts/ci/test-plan.mjs phone >> "$GITHUB_OUTPUT"
+        env:
+          PLAN_FILES: ${{ github.event.inputs.changed }}
       - name: Add the data jobs' files
         run: bash scripts/site-data.sh get
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - name: Every part of the long tests starts, and every piece runs in one (scripts/ci/parts.mjs)
-        run: node scripts/ci/parts.mjs
+        run: node scripts/ci/parts.mjs && node scripts/ci/test-plan.mjs --test
       - name: Wording check (nothing that promises safety or conditions)
         run: node scripts/wording-check.mjs
       - name: Every point people tap is the app's pin, in every sport and region (scripts/pins-check.mjs)
@@ -135,32 +148,22 @@ jobs:
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
         # The publish trims comments and spaces (alex 2026-11-26), so the tests run on that same trimmed copy.
         run: node scripts/trim-site.mjs . --strict
-      - name: Keep the test browser between runs
-        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
-        # checks). The browser's system files still come from Ubuntu below.
-        uses: actions/cache@v4
+      - name: Take the saved test browser
+        if: steps.plan.outputs.run != 'no'
+        # The browser and its system files, from the newest copy main saved (test-browser.yml). Never an exact key:
+        # the tests only read it. With no copy, the next step downloads everything.
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.48.2-${{ runner.os }}-webkit
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/tf-apt-debs
+          key: test-browser-1.48.2-none
+          restore-keys: test-browser-1.48.2-
       - name: Install the test browser
-        # The runner's Ubuntu mirror (azure.archive.ubuntu.com) stopped sending files on 2026-11-11 and the install
-        # hung until the 25 min limit, twice. The browser's system files come from the main Ubuntu mirror instead, and
-        # apt gives up on a dead download after 15 s and tries again, not 20 s per file forever.
-        # 2026-11-18: runners came up on us-east-2.ec2.archive.ubuntu.com instead (about 1 small file a second, the
-        # install hit 25 min three times on PR #808), so every regional mirror name is switched, not only azure's.
-        # Newer runners list mirrors through "mirror+file:/etc/apt/apt-mirrors.txt", so that file is rewritten too.
-        # 2026-11-19: archive.ubuntu.com itself crawled (40 kB/s): apt update took 15 min, and one failed download of a
-        # command-not-found list ("c-n-f Metadata") failed the whole install. Neither the translations nor those lists
-        # are needed to install the browser's files, so apt no longer fetches them.
-        run: |
-          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
-          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
-          grep -h "^URIs\|^deb " /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null | sort -u || true
-          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
-          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
-          npm install --no-save --no-package-lock playwright@1.48.2
-          npx playwright install --with-deps webkit
+        if: steps.plan.outputs.run != 'no'
+        run: bash scripts/ci/test-browser.sh webkit
       - name: Test every sport at iPhone size
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/phone-test.mjs
         env:
           OUT: phone-test-shots
@@ -168,7 +171,7 @@ jobs:
           TEST_PART: ${{ matrix.part }}/8
           NODE_OPTIONS: --max-old-space-size=4096   # see the computer job
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.plan.outputs.run != 'no'
         with:
           name: phone-test-screenshots-${{ matrix.part }}
           path: phone-test-shots
@@ -223,50 +226,67 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # with main, to see what this pull request changes
+      - name: Does this change reach this test? (scripts/ci/test-plan.mjs)
+        # A pull request that can't touch the app or this test skips the browser steps below (alex 2027-01-02).
+        id: plan
+        run: node scripts/ci/test-plan.mjs computer >> "$GITHUB_OUTPUT"
+        env:
+          PLAN_FILES: ${{ github.event.inputs.changed }}
       - name: Add the data jobs' files
+        if: steps.plan.outputs.run != 'no'
         run: bash scripts/site-data.sh get
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.run != 'no'
         with:
           node-version: 20
       - name: Wording check (nothing that promises safety or conditions)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/wording-check.mjs
       - name: Every point people tap is the app's pin, in every sport and region (scripts/pins-check.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/pins-check.mjs
       - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/webcam-link-only-check.mjs
       - name: A webcam club's working camera is never missing, and no card promises new pictures (scripts/webcam-feeds-check.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/webcam-feeds-check.mjs
       - name: Resort photos are links only, and the privacy page names what the app sends (scripts/park-photos-check.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/park-photos-check.mjs
       - name: Libraries in vendor/ are the files we checked, one MapLibre version everywhere (scripts/libraries-check.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/libraries-check.mjs
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/stamp.mjs --test
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
+        if: steps.plan.outputs.run != 'no'
         # The publish trims comments and spaces (alex 2026-11-26), so the tests run on that same trimmed copy.
         run: node scripts/trim-site.mjs . --strict
-      - name: Keep the test browser between runs
-        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
-        # checks). The browser's system files still come from Ubuntu below.
-        uses: actions/cache@v4
+      - name: Take the saved test browser
+        if: steps.plan.outputs.run != 'no'
+        # The browser and its system files, from the newest copy main saved (test-browser.yml). Never an exact key:
+        # the tests only read it. With no copy, the next step downloads everything.
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.48.2-${{ runner.os }}-webkit
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/tf-apt-debs
+          key: test-browser-1.48.2-none
+          restore-keys: test-browser-1.48.2-
       - name: Install the test browser
-        # The same mirror fixes as the phone job above.
-        run: |
-          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
-          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
-          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
-          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
-          npm install --no-save --no-package-lock playwright@1.48.2
-          npx playwright install --with-deps webkit
+        if: steps.plan.outputs.run != 'no'
+        run: bash scripts/ci/test-browser.sh webkit
       - name: Avalanche cards name the right day, issuer and slopes, in every area (scripts/avy-audit-test.mjs)
-        if: matrix.part == 1
+        if: steps.plan.outputs.run != 'no' && matrix.part == 1
         run: node scripts/avy-audit-test.mjs
         env:
           BROWSER: webkit
       - name: Test the website at computer size
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/phone-test.mjs
         env:
           OUT: computer-test-shots
@@ -276,7 +296,7 @@ jobs:
           # (PR #953). The runner has 16 GB; 4 GB gives the 3D steps room.
           NODE_OPTIONS: --max-old-space-size=4096
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.plan.outputs.run != 'no'
         with:
           name: computer-test-screenshots-${{ matrix.part }}
           path: computer-test-shots
@@ -303,38 +323,50 @@ jobs:
     timeout-minutes: 50   # in one piece 24 to 40 min; a slow test computer was stopped at 45 (PR 1487, 2026-12-24)
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # with main, to see what this pull request changes
+      - name: Does this change reach this test? (scripts/ci/test-plan.mjs)
+        # A pull request that can't touch the app or this test skips the browser steps below (alex 2027-01-02).
+        id: plan
+        run: node scripts/ci/test-plan.mjs speed >> "$GITHUB_OUTPUT"
+        env:
+          PLAN_FILES: ${{ github.event.inputs.changed }}
       - name: Add the data jobs' files
+        if: steps.plan.outputs.run != 'no'
         run: bash scripts/site-data.sh get
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.run != 'no'
         with:
           node-version: 20
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/stamp.mjs --test
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
+        if: steps.plan.outputs.run != 'no'
         # The publish trims comments and spaces (alex 2026-11-26), so the check times that same trimmed copy.
         run: node scripts/trim-site.mjs . --strict
-      - name: Keep the test browser between runs
-        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
-        # checks). The browser's system files still come from Ubuntu below.
-        uses: actions/cache@v4
+      - name: Take the saved test browser
+        if: steps.plan.outputs.run != 'no'
+        # The browser and its system files, from the newest copy main saved (test-browser.yml). Never an exact key:
+        # the tests only read it. With no copy, the next step downloads everything.
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.48.2-${{ runner.os }}-chromium
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/tf-apt-debs
+          key: test-browser-1.48.2-none
+          restore-keys: test-browser-1.48.2-
       - name: Install the test browser
-        # The same mirror fixes as the phone job above.
-        run: |
-          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
-          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
-          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
-          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
-          npm install --no-save --no-package-lock playwright@1.48.2
-          npx playwright install --with-deps chromium
+        if: steps.plan.outputs.run != 'no'
+        run: bash scripts/ci/test-browser.sh chromium
       - name: Get main to compare with
+        if: steps.plan.outputs.run != 'no'
         uses: actions/checkout@v4
         with:
           ref: main
           path: speed-base
       - name: Not slower or heavier than main
+        if: steps.plan.outputs.run != 'no'
         run: |
           # main as the website gets it, like this change above (version tags, French, What's new, trimmed)
           (cd speed-base && node scripts/stamp.mjs --test && node scripts/trim-site.mjs . --strict)
@@ -348,7 +380,7 @@ jobs:
           ROUNDS: "1"
           OUT: speed-check-shots
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.plan.outputs.run != 'no'
         with:
           name: speed-check-screenshots-${{ matrix.part }}
           path: speed-check-shots
@@ -388,38 +420,47 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # with main, to see what this pull request changes
+      - name: Does this change reach this test? (scripts/ci/test-plan.mjs)
+        # A pull request that can't touch the app or this test skips the browser steps below (alex 2027-01-02).
+        id: plan
+        run: node scripts/ci/test-plan.mjs switch >> "$GITHUB_OUTPUT"
+        env:
+          PLAN_FILES: ${{ github.event.inputs.changed }}
       - name: Add the data jobs' files
+        if: steps.plan.outputs.run != 'no'
         run: bash scripts/site-data.sh get
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.run != 'no'
         with:
           node-version: 20
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
+        if: steps.plan.outputs.run != 'no'
         # The publish trims comments and spaces (alex 2026-11-26), so the tests run on that same trimmed copy.
         run: node scripts/trim-site.mjs . --strict
-      - name: Keep the test browser between runs
-        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
-        # checks). The browser's system files still come from Ubuntu below.
-        uses: actions/cache@v4
+      - name: Take the saved test browser
+        if: steps.plan.outputs.run != 'no'
+        # The browser and its system files, from the newest copy main saved (test-browser.yml). Never an exact key:
+        # the tests only read it. With no copy, the next step downloads everything.
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.48.2-${{ runner.os }}-webkit
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/tf-apt-debs
+          key: test-browser-1.48.2-none
+          restore-keys: test-browser-1.48.2-
       - name: Install the test browser
-        # The same mirror fixes as the phone job above.
-        run: |
-          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
-          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
-          grep -h "^URIs\|^deb " /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null | sort -u || true
-          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
-          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
-          npm install --no-save --no-package-lock playwright@1.48.2
-          npx playwright install --with-deps webkit
+        if: steps.plan.outputs.run != 'no'
+        run: bash scripts/ci/test-browser.sh webkit
       - name: Switch every sport to every other sport
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/sport-switch-test.mjs
         env:
           OUT: switch-test-shots
           MODES: ${{ matrix.modes }}
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.plan.outputs.run != 'no'
         with:
           name: switch-test-screenshots-${{ matrix.modes == '2d,3d' && 'maps' || matrix.modes }}
           path: switch-test-shots
@@ -445,53 +486,65 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # with main, to see what this pull request changes
+      - name: Does this change reach this test? (scripts/ci/test-plan.mjs)
+        # A pull request that can't touch the app or this test skips the browser steps below (alex 2027-01-02).
+        id: plan
+        run: node scripts/ci/test-plan.mjs conditions >> "$GITHUB_OUTPUT"
+        env:
+          PLAN_FILES: ${{ github.event.inputs.changed }}
       - name: Add the data jobs' files
+        if: steps.plan.outputs.run != 'no'
         run: bash scripts/site-data.sh get
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.run != 'no'
         with:
           node-version: 20
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/stamp.mjs --test
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/trim-site.mjs . --strict
-      - name: Keep the test browser between runs
-        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
-        # checks). The browser's system files still come from Ubuntu below.
-        uses: actions/cache@v4
+      - name: Take the saved test browser
+        if: steps.plan.outputs.run != 'no'
+        # The browser and its system files, from the newest copy main saved (test-browser.yml). Never an exact key:
+        # the tests only read it. With no copy, the next step downloads everything.
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.48.2-${{ runner.os }}-webkit-chromium
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/tf-apt-debs
+          key: test-browser-1.48.2-none
+          restore-keys: test-browser-1.48.2-
       - name: Install the test browser
-        # The same mirror fixes as the phone job above.
-        run: |
-          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
-          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
-          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
-          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
-          npm install --no-save --no-package-lock playwright@1.48.2
-          # Chromium too: the "Opened again with no signal" check needs it (see scripts/conditions-test.mjs).
-          npx playwright install --with-deps webkit chromium
+        if: steps.plan.outputs.run != 'no'
+        run: bash scripts/ci/test-browser.sh webkit chromium
       - name: Offline maps, what a save keeps (scripts/offline-files-test.mjs)
-        if: matrix.part == 3
+        if: steps.plan.outputs.run != 'no' && matrix.part == 3
         run: node scripts/offline-files-test.mjs
       - name: A friend's shared trip stays text, in every sport (scripts/shared-trip-test.mjs)
-        if: matrix.part == 3
+        if: steps.plan.outputs.run != 'no' && matrix.part == 3
         run: node scripts/shared-trip-test.mjs
       - name: Only your own sign-in links count (scripts/sign-in-link-test.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/sign-in-link-test.mjs
       - name: What people send stays plain text (scripts/hidden-code-test.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/hidden-code-test.mjs
       - name: Ask shows the 9-8-8 helpline, and Delete my account wipes every photo (scripts/ask-care-test.mjs)
-        if: matrix.part == 3
+        if: steps.plan.outputs.run != 'no' && matrix.part == 3
         run: node scripts/i18n/build.mjs && node scripts/ask-care-test.mjs
       - name: Tough conditions at iPhone size
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/conditions-test.mjs
         env:
           OUT: conditions-shots
           TEST_PART: ${{ matrix.part }}/3
           NODE_OPTIONS: --max-old-space-size=4096
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.plan.outputs.run != 'no'
         with:
           name: conditions-screenshots-${{ matrix.part }}
           path: conditions-shots
@@ -515,39 +568,50 @@ jobs:
         sports: ["ski,mtb,hike", "hunt,fish,moto"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # with main, to see what this pull request changes
+      - name: Does this change reach this test? (scripts/ci/test-plan.mjs)
+        # A pull request that can't touch the app or this test skips the browser steps below (alex 2027-01-02).
+        id: plan
+        run: node scripts/ci/test-plan.mjs impatient >> "$GITHUB_OUTPUT"
+        env:
+          PLAN_FILES: ${{ github.event.inputs.changed }}
       - name: Add the data jobs' files
+        if: steps.plan.outputs.run != 'no'
         run: bash scripts/site-data.sh get
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.run != 'no'
         with:
           node-version: 20
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/stamp.mjs --test
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/trim-site.mjs . --strict
-      - name: Keep the test browser between runs
-        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
-        # checks). The browser's system files still come from Ubuntu below.
-        uses: actions/cache@v4
+      - name: Take the saved test browser
+        if: steps.plan.outputs.run != 'no'
+        # The browser and its system files, from the newest copy main saved (test-browser.yml). Never an exact key:
+        # the tests only read it. With no copy, the next step downloads everything.
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.48.2-${{ runner.os }}-webkit
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/tf-apt-debs
+          key: test-browser-1.48.2-none
+          restore-keys: test-browser-1.48.2-
       - name: Install the test browser
-        # The same mirror fixes as the phone job above.
-        run: |
-          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
-          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
-          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
-          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
-          npm install --no-save --no-package-lock playwright@1.48.2
-          npx playwright install --with-deps webkit
+        if: steps.plan.outputs.run != 'no'
+        run: bash scripts/ci/test-browser.sh webkit
       - name: Every sport, tapped in a hurry
+        if: steps.plan.outputs.run != 'no'
         run: node scripts/impatient-test.mjs
         env:
           OUT: impatient-shots
           SPORTS: ${{ matrix.sports }}
           JOBS: 1
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.plan.outputs.run != 'no'
         with:
           name: impatient-screenshots-${{ strategy.job-index }}
           path: impatient-shots

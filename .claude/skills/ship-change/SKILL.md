@@ -31,7 +31,8 @@ description: Use when making any user-facing change to the Trail Finder app and 
    2 s, nothing slower than main, and a timed check for it. Put the times in the pull request text.
 11. Run `node scripts/wording-check.mjs` and `node scripts/stamp.mjs --check`. Take before and after screenshots
     (`phone-screenshots`), and have the `victor` agent (the screen checker) look at the after ones.
-12. Open the pull request. The required checks are "phone" and "computer". It merges on its own once ready and checks pass, one
+12. Look at the open pull requests first: a fix for a sport or area that already has one far from its turn goes in that one
+    (CLAUDE.md "Fewer, bigger updates"; 3D, avalanche, alarms and safety fixes stay apart). Open the pull request. The required checks are "phone" and "computer". It merges on its own once ready and checks pass, one
     auto-merge at a time, after an independent code review (`/code-review`) with its findings fixed. A change that
     touches `supabase/`, accounts or sign-in, live location, or anything else that reads or saves people's data also
     gets `/security-review`, with its findings fixed (alex 2026-12-28). Tell alex after it goes live. Pull before pushing (the "Fix PR conflicts" workflow merges
