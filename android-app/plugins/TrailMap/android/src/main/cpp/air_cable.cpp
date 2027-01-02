@@ -153,6 +153,21 @@ public:
             };
             at(a, 1); at(a, -1); at(b, 1); at(a, -1); at(b, -1); at(b, 1);
         };
+        // How big things look at a spot against the middle of the map: one point there (at this zoom) measured on screen,
+        // the longest of four ways across (east, north and the two between, so the map's turn hardly counts). About 1 near
+        // the middle, less farther up a tilted map.
+        auto near = [&](double x, double y, double asl, double up) {
+            const double k = 1 / scale, r = k * 0.7071;
+            const auto c = clip(x, y, asl, up);
+            if (c[3] <= 1e-6) return 0.0;
+            const double cx = c[0] / c[3], cy = c[1] / c[3], dirs[4][2] = {{k, 0}, {0, k}, {r, r}, {r, -r}};
+            double best = 0;
+            for (const auto& dd : dirs) {
+                const auto e = clip(x + dd[0], y + dd[1], asl, up);
+                if (e[3] > 1e-6) best = std::max(best, std::hypot((e[0] / e[3] - cx) * w / 2, (e[1] / e[3] - cy) * h / 2));
+            }
+            return best;
+        };
         const double cw = std::max(1.4, std::min(3.2, 1.4 + (zoom - 12) * 0.45)), tw = cw + 0.8;
         const float dark[4] = {0.18f, 0.21f, 0.24f, 1};
         // The ground under a lift has come: five points along it, and each one whose ground is on screen has a height near the
@@ -197,8 +212,12 @@ public:
                 const double bw = std::max(2.0, std::min(6.0, (cabin ? 2.6 : 1.8) * std::pow(2.0, zoom - 15)));
                 const auto top = clip(s[0], s[1], s[2], s[3]), mid = clip(s[0], s[1], s[2] - hang, s[3] - hang),
                            bot = clip(s[0], s[1], s[2] - hang - body, s[3] - hang - body);
+                // Narrower the farther it hangs: far up a tilted map the chairs kept the width of close ones and piled up into
+                // black scribbles along the cable (alex's iPhone, Tremblant, 2027-01-01 11:54 PM). Too small to see: left out.
+                const double seen = bw * std::min(1.0, near(s[0], s[1], s[2] - hang, s[3] - hang));
+                if (seen < 1) continue;
                 seg(top, mid, 0.6, dark);
-                seg(mid, bot, bw, dark);
+                seg(mid, bot, seen, dark);
             }
         }
         draw(flat);
