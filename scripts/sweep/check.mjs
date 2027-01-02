@@ -404,8 +404,8 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         // The newest year's answer is an error: no list that starts years back and calls that the newest.
         busy = true;
         await page.evaluate(() => { document.getElementById("psNote").textContent = ""; window.tfLeaflet.setView([50.2, -122.8], 13, { animate: false }); window.tfPhotoSlider.open(); });
-        await page.waitForFunction(() => /Couldn't reach the photo archive|Drag the|missing here/.test(document.getElementById("psNote").textContent), null, { timeout: 15_000 });
-        const note = await page.evaluate(() => document.getElementById("psNote").textContent);
+        // The words as they were seen: a map still settling asks again, and read a moment later they said "Finding…" (PR 1609, 2027-01-02).
+        const note = await page.waitForFunction(() => { const t = document.getElementById("psNote").textContent; return /Couldn't reach the photo archive|Drag the|missing here/.test(t) ? t : ""; }, null, { timeout: 15_000 }).then((h) => h.jsonValue());
         if (!/Couldn't reach the photo archive/.test(note)) throw new Error(`with no answer for the newest photo the bar says "${note}"`);
         await page.evaluate(() => window.tfPhotoSlider.setOn(false));
       }, 200);
