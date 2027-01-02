@@ -346,6 +346,8 @@
     // Most dirt: the paved scenic roads are left out (Squamish, 3 h Most dirt, gave the Sea to Sky Highway).
     const roadOk = (r) => st !== "dirt" || (r.adv ? (r.dirt || 0) >= 25 : !/^paved$/i.test(r.surf || ""));
     startIn = null; mainEnds = false; sightFile(1);
+    if (H.calmDrop) H.calmDrop();
+    wxNote = "";   // (the last search's)
     busy = looking = 1; loops = []; msg = "Looking for hot springs, viewpoints and scenic roads around the start…"; layer.clearLayers(); render();
     let [stops, roadsAll] = await Promise.all([stopsNear(S, T * 0.5, st), Promise.all([scenicRoads(), st === "paved" ? [] : advRoads()]).then(([a, b]) => [...a, ...b].filter(roadOk))]);
     if (my !== seq) return;
@@ -366,7 +368,7 @@
     // A loop goes on the card and the map as soon as it is found and checked (alex: nothing over 2 s; the first one came
     // with the last one, after 15 to 21 s, 2027-01-01); the rest join it, in the
     // order found (Most dirt: the 3 dirtiest, in order, at the end). The map moves to the first one, and to all of them at
-    // the end unless it was moved.
+    // the end, unless the rider moved it while they were being looked for.
     touched = 0; seen = null;
     const show = () => {
       const n = loops.length, x = got[got.length - 1];
@@ -379,7 +381,7 @@
       const o = $("mdOut"), last = o && [...o.querySelectorAll(".md-loop")].pop();
       if (!last) {
         outOnly();
-        if (onMoto()) { map.stop(); map.once("moveend", () => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }); fitAll(); }   // stop: a move still running ends first, its end isn't this one's
+        if (onMoto() && !touched) { map.stop(); map.once("moveend", () => { if (my === seq) seen = [map.getCenter(), map.getZoom()]; }); fitAll(); }   // stop: a move still running ends first, its end isn't this one's
         return;
       }
       last.insertAdjacentHTML("afterend", loopHtml(x, n));

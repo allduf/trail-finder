@@ -92,6 +92,9 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
           const out = () => document.getElementById("mdOut"), cards = () => out() ? out().querySelectorAll(".md-loop").length : 0;
           const until = async (f, ms) => { for (const t0 = Date.now(); !f() && Date.now() - t0 < ms;) await new Promise((ok) => setTimeout(ok, 50)); return f(); };
           let go, asked = 0, most = 0, now = 0;
+          const wx = window.tfWx, wxKeep = { ...wx };
+          let was = null, drops = 0, wxGo;
+          const wxLate = new Promise((ok) => (wxGo = ok));
           let end;   // the heights: the card is written once more after them
           const rest = new Promise((ok) => (go = ok)), last = new Promise((ok) => (end = ok));
           try {
@@ -100,19 +103,22 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
               getJ: async (u) => { if (/moto-scenic/.test(u)) return { roads: [] }; if (/sight\.json/.test(u)) return { list: [] }; throw new Error("HTTP 503"); },
               routeStyled: async (locs) => {
                 most = Math.max(most, ++now);
+                if (!asked) { window.tfLeaflet.getContainer().dispatchEvent(new PointerEvent("pointerdown")); window.tfLeaflet.stop(); was = window.tfLeaflet.getCenter(); }   // a finger on the map
                 if (asked++) await rest;   // only the first one is answered
                 now--;
                 const w = locs[1], side = [w[0] + (w[1] - S[1]) * 0.3, w[1] + (S[0] - w[0]) * 0.6];
                 return { pts: locs, line: [locs[0], w, side, locs[locs.length - 1]], parts: [], km: 120, time: 2.7 * 3600, ferry: false, legAt: [[0, 4]] };
               },
-              checkLoop: async () => ({ pct: 30, longest: 0, closures: { items: [], failed: [] } }), heightsOf: () => last.then(() => []),
+              checkLoop: async () => ({ pct: 30, longest: 0, closures: { items: [], failed: [] } }), heightsOf: () => last.then(() => []), calmDrop: () => { drops++; },
             });
+            Object.assign(wx, { getChecked: async () => [{}], noteHtml: () => "<p>Note of this search</p>" });
             D.close(); D.open({ from: { ll: S, name: "Test start" } });
             document.querySelector('#mtDay [data-h="3"]').click();
             document.querySelector('#mtDay [data-st="mix"]').click();   // Most dirt puts its loops in order at the end
             document.querySelector("#mtDay [data-d=find]").click();
             await until(() => { const rk = document.querySelector("#tfRisk [data-rk=ok]"); if (rk) rk.click(); return asked; }, 10000);
             await until(cards, 5000);
+            const stayed = window.tfLeaflet.latLngToContainerPoint(was).distanceTo(window.tfLeaflet.latLngToContainerPoint(window.tfLeaflet.getCenter())) < 2;
             const first = cards(), busy = !!out().querySelector(":scope > .md-wait"), open = !!out().querySelector("[data-open]");
             const card = out().querySelector(".md-loop");
             go();
@@ -121,15 +127,49 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
             end();
             await until(() => !document.querySelector("#mtDay [data-d=find][disabled]"), 20000);
             const cols = [...out().querySelectorAll(".md-loop")].map((e) => e.style.getPropertyValue("--c"));
-            return { first, busy, open, kept, most, cols, wait: !!out().querySelector(".md-wait") };
-          } finally { go(); end(); Object.assign(t, keep); D.close(); }
+            const wait = !!out().querySelector(".md-wait"), note = out().textContent.includes("Note of this search");
+            // The next search: its first loop comes without the last one's weather note.
+            wx.getChecked = () => wxLate.then(() => []);
+            document.querySelector("#mtDay [data-d=find]").click();
+            await until(() => !cards(), 3000); await until(cards, 10000);
+            const old = !cards() || out().textContent.includes("Note of this search");
+            return { stayed, drops, note, old, first, busy, open, kept, most, cols, wait };
+          } finally { go(); end(); wxGo(); Object.assign(t, keep); Object.assign(wx, wxKeep); D.close(); }
         });
         if (!r.first) throw new Error("no loop on the card while the other ideas are still being asked about");
         if (!r.busy || !r.open) throw new Error("the first loop shows without its button, or nothing says the search goes on");
+        if (!r.stayed) throw new Error("the first loop moves the map away under the rider's finger");
+        if (r.drops !== 2) throw new Error("a new search doesn't drop the questions of the one before");
+        if (!r.note || r.old) throw new Error("the last search's weather note shows under the new search's loops");
         if (!r.kept) throw new Error("the first loop's card is written again when the next loop comes in");
         if (r.most !== 2) throw new Error(`the route server gets ${r.most} ideas at once, not 2`);
         if (r.cols.length < 2 || new Set(r.cols).size !== r.cols.length) throw new Error(`loops with a colour each expected: ${r.cols.join(", ")}`);
         if (r.wait) throw new Error("the card still says it is searching when it is done");
+      }, 200);
+      await step(p, "sweep", "Day ride: a new search doesn't wait behind the questions of the one before", async () => {
+        const r = await page.evaluate(async () => {
+          const t = window.tfMoto.trip, real = window.fetch;
+          let out = 0, slow = true;
+          window.fetch = (u, o = {}) => {
+            if (!/sources_to_targets/.test(String(u))) return real(u, o);
+            if (!slow) return Promise.resolve(new Response(JSON.stringify({ sources_to_targets: [[{ time: 60 }]] })));
+            out++;
+            return new Promise((ok, no) => o.signal && o.signal.addEventListener("abort", () => no(new Error("aborted"))));   // a route server that doesn't answer
+          };
+          try {
+            const old = t.timesTo([50, -123], Array.from({ length: 100 }, (x, i) => [50 + i / 1000, -123]), "mix");
+            await new Promise((ok) => setTimeout(ok, 50));
+            slow = false; const asked = out;
+            if (t.calmDrop) t.calmDrop();
+            const late = (ms) => new Promise((ok) => setTimeout(() => ok("late"), ms));
+            const got = await Promise.race([t.timesTo([50, -123], [[50.1, -123]], "mix"), late(1000)]);
+            const before = await Promise.race([old, late(1000)]);
+            return { asked, got, before };
+          } finally { window.fetch = real; }
+        });
+        if (r.asked !== 3) throw new Error(`${r.asked} questions at a time, not 3`);
+        if (r.got === "late" || !r.got[0] || r.got[0].t !== 60) throw new Error("the new search's first question waits behind the old ones");
+        if (r.before === "late") throw new Error("the old search's questions never end");
       }, 200);
       await step(p, "sweep", "3D in the app: the page doesn't look through the flat map's lines to find its own buttons", async () => {
         const r = await page.evaluate(async () => {
@@ -220,7 +260,7 @@ export async function sweepCheck({ phone, step, SITE, wait, SPORTS, app }) {
         await page.evaluate(() => window.tfPhotoSlider.setOn(false));
         // The newest year's answer is an error: no list that starts years back and calls that the newest.
         busy = true;
-        await page.evaluate(() => { window.tfLeaflet.setView([50.2, -122.8], 13, { animate: false }); window.tfPhotoSlider.open(); });
+        await page.evaluate(() => { document.getElementById("psNote").textContent = ""; window.tfLeaflet.setView([50.2, -122.8], 13, { animate: false }); window.tfPhotoSlider.open(); });
         await page.waitForFunction(() => /Couldn't reach the photo archive|Drag the|missing here/.test(document.getElementById("psNote").textContent), null, { timeout: 15_000 });
         const note = await page.evaluate(() => document.getElementById("psNote").textContent);
         if (!/Couldn't reach the photo archive/.test(note)) throw new Error(`with no answer for the newest photo the bar says "${note}"`);

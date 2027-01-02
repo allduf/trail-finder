@@ -43,15 +43,23 @@
   // and lists then say what the place is instead.
   const realName = (s) => { s = String(s || "").trim(); return /^(none|null|undefined|n\/?a|unnamed|no name|noname|-|\?)$/i.test(s) ? "" : s; };
   const cleanName = (p) => (p && p[2] && !realName(p[2]) ? [...p.slice(0, 2), "", ...p.slice(3)] : p);
-  const postJ = (url, body, ms = 30000) => getJ(url, ms, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const postJ = (url, body, ms = 30000, signal) => getJ(url, ms, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...(signal ? { signal } : {}) });
   // Day ride's questions to the public route server about surfaces, heights and riding times: three at a time at most.
   // Nothing else waits behind them (a tapped road, a route being planned or ridden).
-  let asking = 0;
-  const askers = [];
-  const calmJ = async (...a) => {
-    if (asking >= 3) await new Promise((ok) => askers.push(ok)); else asking++;
-    try { return await postJ(...a); } finally { const next = askers.shift(); if (next) next(); else asking--; }
+  // A new search drops what the one before still waits for (calmDrop): its first question would come after all of them.
+  let asking = 0, calmN = 0;
+  const askers = [], calmNow = new Set();
+  const calmFor = () => {   // the questions of one search
+    const mine = calmN, old = () => { if (mine !== calmN) throw new Error("dropped"); };
+    return async (url, body, ms = 30000) => {
+      old();
+      if (asking >= 3) await new Promise((ok, no) => askers.push({ ok, no })); else asking++;
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+      calmNow.add(ctl);
+      try { old(); return await postJ(url, body, ms, ctl.signal); } finally { clearTimeout(t); calmNow.delete(ctl); const next = askers.shift(); if (next) next.ok(); else asking--; }
+    };
   };
+  const calmDrop = () => { calmN++; askers.splice(0).forEach((a) => a.no(new Error("dropped"))); calmNow.forEach((c) => c.abort()); };
   const kmBetween = (a, b) => map.distance(a, b) / 1000;
   const fmtKm = (k) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : (k < 1 ? `${Math.round(k * 1000)} m` : k < 10 ? `${k.toFixed(1)} km` : `${Math.round(k).toLocaleString()} km`));
   const fmtH = (s) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
@@ -4153,12 +4161,13 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     // The router's riding time (s) from S to each point for a style, 25 at a time (null: no answer for that part), and how
     // far from the point its road ends (km): Day ride sizes its loops with these.
     timesTo: async (S, list, style) => {
+      const ask = calmFor();
       const was = planStyle; planStyle = STYLES[style] ? style : was;
       let co; try { co = costing(); } finally { planStyle = was; }
       const parts = [];
       for (let i = 0; i < list.length; i += 25) parts.push(list.slice(i, i + 25));
       return (await Promise.all(parts.map(async (part) => {
-        const r = await calmJ(`${VALHALLA}/sources_to_targets`, { sources: [{ lat: S[0], lon: S[1] }], targets: part.map((p) => ({ lat: p[0], lon: p[1] })), costing: "motorcycle", costing_options: { motorcycle: co } }, 20000).catch(() => null);
+        const r = await ask(`${VALHALLA}/sources_to_targets`, { sources: [{ lat: S[0], lon: S[1] }], targets: part.map((p) => ({ lat: p[0], lon: p[1] })), costing: "motorcycle", costing_options: { motorcycle: co } }, 20000).catch(() => null);
         const row = r && r.sources_to_targets && r.sources_to_targets[0];
         return part.map((p, j) => { const x = row && row[j]; return (!row ? null : !x || x.time == null ? { t: null } : { t: x.time, off: Number.isFinite(x.end_lat) ? kmBetween(p, [x.end_lat, x.end_lon]) : 0 }); });
       }))).flat();
@@ -4184,7 +4193,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     // Surfaces (OpenStreetMap through Valhalla) and closures along a routed loop: { pct (dirt %), longest, closures }.
     checkLoop: async (r, locs, o = {}) => {   // o.calm: Day ride, several loops in a row
       closureData(r); roadLive(L.latLngBounds(r.line)).catch(() => {});   // asked now, kept for closuresOf: not after the surfaces
-      const ed = await edgesOf(r.line, r.legAt, locs, o.calm ? calmJ : postJ).catch(() => ({ edges: null, line: r.line }));
+      const ed = await edgesOf(r.line, r.legAt, locs, o.calm ? calmFor() : postJ).catch(() => ({ edges: null, line: r.line }));
       if (ed.line !== r.line) { reindexParts(r.parts, ed.line); r.line = ed.line; }
       r.edges = ed.edges;
       const st = r.edges ? routeStats(r) : null, c = await closuresOf(r, locs, new Date()).catch(() => null);
@@ -4192,7 +4201,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     },
     snowCheck: (line, km) => snowCheck(line, km),   // the snow at a route's high points, and its card part (phone test)
     snowHtml: (o) => highHtml({ high: o, edges: [], line: [] }),
-    heightsOf: async (line, km) => { const step = Math.max(250, Math.round((km * 1000) / 1500)); const h = await calmJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000); const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : []; return sh.map((p, i) => ({ p, m: (h.height || [])[i], km: (i * step) / 1000 })).filter((x) => x.m != null); },
+    calmDrop,   // Day ride: a new search starts
+    heightsOf: async (line, km) => { const step = Math.max(250, Math.round((km * 1000) / 1500)); const h = await calmFor()(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000); const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : []; return sh.map((p, i) => ({ p, m: (h.height || [])[i], km: (i * step) / 1000 })).filter((x) => x.m != null); },
     // A blue dot found before Moto loaded sent its last "tf:you" too early: ask the map (index.html tfYouNow).
     youOff: (on) => { if (on) you = null; },   // the phone test: location off (folders nearest the map's centre)
     you: () => { if (!you && window.tfYouNow) { const y = window.tfYouNow(); if (y) you = { lat: y.lat, lon: y.lon }; } return you ? [you.lat, you.lon] : null; },
