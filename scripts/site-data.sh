@@ -14,7 +14,7 @@
 set -euo pipefail
 BRANCH=site-data
 # Edited by hand (or by a script run by hand), so they stay in main and never go to the branch.
-KEEP=(data/old-names.json data/fishing-hidden.json data/fishing-launches.json data/loam-soil.json data/loam-ground.json data/loam-calibration.json data/trail-info.json data/riding-areas.json data/winter-scenes.json data/snowmobile-clubs.json data/landmarks.json data/rogers-pass.json data/slackcountry.json data/freeride-lines.json data/ski-lifts.json data/helicat.json data/helicat-areas.json data/problem-fixes.json)
+KEEP=(data/old-names.json data/fishing-hidden.json data/fishing-launches.json data/loam-soil.json data/loam-ground.json data/loam-calibration.json data/trail-info.json data/riding-areas.json data/winter-scenes.json data/snowmobile-clubs.json data/landmarks.json data/rogers-pass.json data/slackcountry.json data/freeride-lines.json data/ski-lifts.json data/helicat.json data/helicat-areas.json data/problem-fixes.json data/access-lifts.json)
 LAST=refs/site-data/last   # the data the job started from (build-new-trails.mjs compares tonight's trails with it)
 
 export GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
@@ -58,7 +58,9 @@ case "${1:-}" in
       exit 1
     fi
     git update-ref "$LAST" "$base"
-    git archive "$base" data | tar -x -f - -C "$(git rev-parse --show-toplevel)"
+    # A file of KEEP always comes from main, also while the branch still holds a copy: "All trails data" once saved
+    # access-lifts.json there, and every publish would have put that old timetable back over main's (PR 1627, 2027-01-02).
+    git archive "$base" data | tar -x -f - -C "$(git rev-parse --show-toplevel)" "${KEEP[@]/#/--exclude=}"
     echo "Got the data files from the $BRANCH branch ($(git ls-tree -r --name-only "$base" data | wc -l) files)."
     ;;
   save)
