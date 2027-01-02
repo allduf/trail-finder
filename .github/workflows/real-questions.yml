@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/project-thread-6tk6l2"]
-    paths: ["scripts/real-questions/**", ".github/workflows/real-questions.yml"]
+    paths: [".github/workflows/real-questions.yml"]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sport: [moto]
+        sport: [mtb, hike, moto, ski, fish, hunt]
     steps:
       - uses: actions/checkout@v4
       - run: npm install --no-save --no-package-lock playwright@1.48.2
