@@ -68,7 +68,7 @@ async function scene(o, fn) {
     const u = new URL(r.request().url());
     if (o.riders && /data\/avalanche-reports\.json$/.test(u.pathname)) return r.fulfill({ contentType: "application/json", body: JSON.stringify(o.riders) });
     if (u.hostname === "localhost") return /data\/avalanche\.json$/.test(u.pathname) ? r.fulfill({ contentType: "application/json", body: JSON.stringify(o.file) }) : r.continue();
-    if (u.hostname === "api.avalanche.ca" && /products/.test(u.pathname)) { if (!o.live) return r.abort(); return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(o.live) }); }
+    if (u.hostname === "api.avalanche.ca" && /products/.test(u.pathname)) { if (!o.live) return r.abort(); return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(o.liveFr && /\/fr\//.test(u.pathname) ? o.liveFr : o.live) }); }
     return r.abort();
   });
   await ctx.addInitScript((fr) => {
@@ -284,6 +284,42 @@ await scene({ name: "Japan, 10 p.m.", tz: "Asia/Tokyo", now: "2026-12-25T12:55:0
   const today = (await readFile(join(root, "today.js"), "utf8")).replace(/\s+/g, ""), fw = (await readFile(join(root, "first-win.js"), "utf8")).replace(/\s+/g, "");
   say(/if\(a\.none\)return\{[^}]*until:a\.until\|\|null/.test(fw), "the first answer card's \"next day\" note ends at the area's midnight too");
   say(/until:Math\.min\(Infinity,\.\.\.avys\.filter\(\(a\)=>a&&a\.until\)/.test(today), "the Today card reads again at the first answer's end, a rating's or a \"next day\" note's");
+}
+// 16. A bulletin's own notice (notifications type "info": Parks Canada's and Kananaskis's closures for avalanche control)
+// was shown nowhere (avalanche audit 2027-01-01, B4). Its own words and link on the avalanche card, the issuer's French
+// in French, never a notice still being translated, never from a bulletin past its valid time.
+{
+  const EN = "Large areas of the park are CLOSED for highway avalanche control using EXPLOSIVES. Real-time area status is only posted here.", FR = "De vastes secteurs du parc sont FERMÉS pour le déclenchement préventif d'avalanches. L'état des secteurs est affiché ici.";
+  const note = (t) => ({ type: "info", content: `<p>${t.replace(/(here|ici)\.$/, '<a href="https://www.pc.gc.ca/apps/Rogers-Pass">$1</a>.')}</p>` }), wait = { type: "info", content: "<p>Traduction en cours</p>" };
+  const en = live(["north"]); en[0].notifications = [note(EN)];
+  const fr = live(["north"]); fr[0].notifications = [wait, note(FR)];
+  const frWait = live(["north"]); frWait[0].notifications = [wait];
+  const seen = () => [...document.querySelectorAll("#avCard .av-info")].map((e) => ({ t: e.querySelector("span").textContent, u: (e.querySelector("a") || {}).href || "", l: (e.querySelector("a") || {}).textContent || "" }));
+  const ready = (p) => p.waitForFunction(() => /Wind Slab|Plaque à vent/.test(document.getElementById("avCard").textContent), null, { timeout: 20000 });
+  await scene({ name: "Notice", now: NOW, at: S2S, file: file(old), live: en }, async (p) => {
+    await ready(p);
+    const n = await p.evaluate(seen), s = await p.evaluate(spot(S2S));
+    say(n.length === 1 && n[0].t === EN && n[0].u === "https://www.pc.gc.ca/apps/Rogers-Pass" && n[0].l === "Read more on pc.gc.ca", `the bulletin's closure notice is on the avalanche card in its own words, with its link (${JSON.stringify(n).slice(0, 160)})`);
+    say(!/EXPLOSIVES/.test(s), "and not a second time on This spot");
+    await p.clock.setFixedTime(new Date("2026-12-26T01:00:00Z"));
+    await p.evaluate(() => window.__min.forEach((f) => { try { f(); } catch {} }));
+    await p.waitForTimeout(1500);
+    say(!(await p.evaluate(seen)).length, "a bulletin past its valid time no longer shows its notice");
+  });
+  await scene({ name: "Notice, French", fr: true, now: NOW, at: S2S, file: file(old), live: en, liveFr: fr }, async (p) => {
+    await ready(p); await p.waitForTimeout(1500);
+    const n = await p.evaluate(seen);
+    say(n.length === 1 && n[0].t === FR && n[0].l === "En savoir plus sur pc.gc.ca", `in French, the issuer's own French notice only (${JSON.stringify(n).slice(0, 200)})`);
+  });
+  await scene({ name: "Notice, French on its way", fr: true, now: NOW, at: S2S, file: file(old), live: en, liveFr: frWait }, async (p) => {
+    await ready(p); await p.waitForTimeout(1500);
+    const n = await p.evaluate(seen);
+    say(n.length === 1 && n[0].t === EN, `a notice still being translated stays in the issuer's English words (${JSON.stringify(n).slice(0, 120)})`);
+  });
+  await scene({ name: "No notice", now: NOW, at: S2S, file: file(old), live: live(["north"]) }, async (p) => {
+    await ready(p);
+    say(!(await p.evaluate(seen)).length, "a bulletin with no notice shows none");
+  });
 }
 await scene({ name: "French", fr: true, now: NOW, at: CHIC, file: file(old) }, async (p) => {
   const c = await p.card();

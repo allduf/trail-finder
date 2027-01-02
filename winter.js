@@ -5818,9 +5818,17 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       early: acEarly(p),
       // A Special Public Avalanche Warning over this area, when the bulletin flags one (its notifications list, type
       // "spaw"): said on the cards with Avalanche Canada's own page linked, never turned into a rating.
-      spaw: acSpaw(p) || acSpaw(r) };
+      spaw: acSpaw(p) || acSpaw(r),
+      // The bulletin's own notices (notifications type "info": Parks Canada's and Kananaskis's closures for avalanche
+      // control, winter permits), in their words with their link (avalanche audit 2027-01-01, B4: shown nowhere).
+      info: acInfo(p).concat(acInfo(r)).slice(0, 4) };
   }
   const acNum = (x) => (x !== "" && Number.isFinite(+x) ? String(+x) : String(x));   // the number as given, without a trailing ".0"
+  // A notice still being translated ("Traduction en cours") or with no words is left out; only a web link is kept.
+  const acInfo = (p) => (Array.isArray(p && p.notifications) ? p.notifications : []).filter((n) => acVal(n && n.type).toLowerCase() === "info").map((n) => {
+    const c = typeof n.content === "object" && n.content ? n.content.display || n.content.value || "" : String(n.content || ""), m = /href\s*=\s*["'](https:\/\/[^"'\s<>]+)["']/i.exec(c);
+    return { t: acText(c).replace(/\s+/g, " ").slice(0, 600), u: m ? m[1].replace(/&amp;/g, "&") : "" };
+  }).filter((x) => x.t && !/^traduction en cours\.?$/i.test(x.t));
   const acSpaw = (p) => (Array.isArray(p.notifications) ? p.notifications : []).some((n) => acVal(n && n.type).toLowerCase() === "spaw");
   // In French, Avalanche Canada's own French text (its French service, same bulletins and ids) replaces its English
   // words: highlights, advice, notes, confidence and each problem's details, exactly as they wrote them (alex
@@ -5835,6 +5843,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
       // No French copy this time: the French text of the same bulletin (same id, same issue time) stays.
       if (old && old.fr && old.id === f.id && old.issued === f.issued) {
         for (const k of ["highlights", "confidence", "advice", "summaries"]) f[k] = old[k];
+        if (old.info && old.info.length) f.info = old.info;
         (f.problems || []).forEach((p, i) => { const o = (old.problems || [])[i]; if (o && o.typeCode === p.typeCode) p.comment = o.comment; });
         f.fr = true;
       }
@@ -5844,6 +5853,9 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const put = (k, v) => { if (v) f[k] = v; };
     put("highlights", acText(r.highlights).slice(0, 1500));
     put("confidence", acText(r.confidence?.rating));
+    // The notices in the issuer's own French, when its French copy has them (else their English words stay).
+    const inf = acInfo(q).concat(acInfo(r)).slice(0, 4);
+    if (inf.length) f.info = inf;
     const adv = (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8);
     if (adv.length) f.advice = adv;
     const sum = {};
@@ -6068,6 +6080,10 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const sp = $("skSpotAvy"), card = $("avCard"), c = card && !card.hidden ? card.querySelector(".av-spaw") : null;
     if (sp) for (const w of sp.querySelectorAll(".av-spaw")) w.classList.toggle("av-same", !!(c && c.dataset.a && c.dataset.a === w.dataset.a));
   }
+  // The bulletin's own notices (acForecast info), on the avalanche card only, each with its link: the issuer's words,
+  // never ours, and not from a bulletin past its valid time. The card's "Issued ... by ..." line names source and date.
+  const infoHost = (u) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return ""; } };
+  const infoWarn = (f) => (f && Array.isArray(f.info) && !fcExpired(f) && !janF(f) ? f.info.map((x) => `<div class="av-warn av-info"><span>${esc(x.t)}</span>${x.u && infoHost(x.u) ? ` <a href="${esc(x.u)}" target="_blank" rel="noopener">Read more on ${esc(infoHost(x.u))}</a>` : ""}</div>`).join("") : "");
   const staleWarn = (f, site) => spawWarn(f) + (avyStale(f) ? `<div class="av-warn">Saved copy from ${esc(janF(f) ? issuedAt(avyAge(f), true) : whenFmt(avyAge(f), { weekday: "short", hour: "numeric", minute: "2-digit" }))}: a newer forecast may be out. Check ${esc((site || AVY_SITE.ca).host)} before you go.</div>` : "");
   // An expired bulletin (past Avalanche Canada's "valid until": no signal for a while, or not updated): still readable
   // on the cards, said plainly with that time, and no slope colours from it (alex 2026-11-21).
@@ -6323,7 +6339,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     // The warning shows here too: a still-valid bulletin with no days left can carry it (code review 2027-01-01).
     if (!f || (!f.days?.length && !early)) return short(esc(area.name), `<span>No forecast for this area right now.</span>`, false,
       // Its issue time comes with it (rule 9, Fable second look 2027-01-01).
-      spawWarn(f) + (f && (f.highlights || f.spaw) && !fcExpired(f) ? `${f.highlights ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p>` : ""}<p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
+      spawWarn(f) + infoWarn(f) + (f && (f.highlights || f.spaw || (f.info && f.info.length)) && !fcExpired(f) ? `${f.highlights ? `<p class="sk-note"><span>${esc(f.highlights)}</span> ${siteLink(site)}</p>` : ""}<p class="sk-note av-issued">${issuedHtml(f)}</p>` : "") + localHtml(area, c.lat, c.lng));
     const d = dayOf(f), expired = fcExpired(f);
     const notes = Object.values(f.summaries || {}).filter(Boolean), rated = example || (f.days || []).some((x) => x.alp || x.tln || x.btl);
     // The row that opens the problems: a line icon (guarded: an old cached line-icons.js) and how many problems there are.
@@ -6334,7 +6350,7 @@ html body #skiPane .sk-spot .sk-acts.sk-spotplan { grid-template-columns: 1fr 1f
     const band = (b, n) => { const r = d[b] || 0, x = DANGER[r]; return `<div class="av-band" style="--c:${x.color};--t:${r >= 4 ? "#fff" : "#1a1a1a"}"><b>${esc(r ? dangerWord(r) : noWord(d, b))}</b><span>${n}</span></div>`; };
     // The day is always named (one day too: the native 3D card shows it), pressed when it's the one shown.
     card.innerHTML = `${example ? `<div class="av-warn">EXAMPLE, not a real forecast.</div>` : ""}
-      ${expired ? expiredWarn(f, site) : staleWarn(f, site)}
+      ${expired ? expiredWarn(f, site) : staleWarn(f, site) + infoWarn(f)}
       ${top(esc(f.title || area.name))}
       ${rated ? `<div class="av-days" role="group" aria-label="Day">${f.days.map((x, i) => `<button type="button" data-d="${i}" aria-pressed="${x === d}">${esc(x.label || x.date)}</button>`).join("")}</div>
       ${d ? `<div class="av-bands">${BANDS.map(([b, n]) => band(b, n)).join("")}</div>` : `<p class="av-line">This bulletin has no rating for ${esc(weekday(dayDate))}.</p>`}`
